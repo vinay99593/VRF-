@@ -141,6 +141,34 @@ export async function upsertCatalogItemInDb(uid: string, item: CatalogItem) {
   }
 }
 
+export async function bulkUpsertCatalogItemsInDb(uid: string, items: CatalogItem[]) {
+  try {
+    let count = 0;
+    for (const item of items) {
+      if (!item.modelNumber?.trim() || !item.category || !item.type) continue;
+      await upsertCatalogItemInDb(uid, item);
+      count += 1;
+    }
+    return count;
+  } catch (error) {
+    console.error('Bulk catalog import failed:', error);
+    throw new Error('Failed to import equipment models.', { cause: error });
+  }
+}
+
+export async function deleteCatalogItemInDb(modelNumber: string) {
+  try {
+    const deleted = await db
+      .delete(equipmentCatalog)
+      .where(eq(equipmentCatalog.modelNumber, modelNumber))
+      .returning();
+    return deleted.length > 0;
+  } catch (error) {
+    console.error('Catalog delete failed:', error);
+    throw new Error('Failed to delete equipment model.', { cause: error });
+  }
+}
+
 export async function listUserProjects(userId: number) {
   try {
     const rows = await db

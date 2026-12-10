@@ -144,7 +144,8 @@ export async function exportDrawingPng(project: VrfProject, systemId?: string): 
 }
 
 /**
- * Generates an AutoCAD-compatible ASCII DXF R12 drawing file containing layers, equipment rectangles, pipes, and text labels.
+ * Generates an AutoCAD-compatible ASCII DXF R12 drawing file preserving layers,
+ * equipment symbols, pipe polylines/waypoints, dimensions, and annotations.
  */
 export function exportDrawingDxf(project: VrfProject, systemId?: string): { fileName: string; byteSize: number } {
   const items = project.equipment.filter(
@@ -153,12 +154,27 @@ export function exportDrawingDxf(project: VrfProject, systemId?: string): { file
   const pipes = project.pipes.filter(
     (p) => !systemId || systemId === 'ALL' || p.systemId === systemId
   );
+  const annotations = project.annotations.filter(
+    (a) => !systemId || systemId === 'ALL' || a.systemId === systemId
+  );
 
   const lines: string[] = [
     '0', 'SECTION',
     '2', 'HEADER',
-    '9', '$ACADVER',
-    '1', 'AC1009',
+    '9', '$ACADVER', '1', 'AC1009',
+    '0', 'ENDSEC',
+    '0', 'SECTION',
+    '2', 'TABLES',
+    '0', 'TABLE', '2', 'LAYER', '70', '8',
+    '0', 'LAYER', '2', 'VRF_BORDER', '70', '0', '62', '7', '6', 'CONTINUOUS',
+    '0', 'LAYER', '2', 'VRF_ODU', '70', '0', '62', '5', '6', 'CONTINUOUS',
+    '0', 'LAYER', '2', 'VRF_IDU', '70', '0', '62', '3', '6', 'CONTINUOUS',
+    '0', 'LAYER', '2', 'VRF_REFNET', '70', '0', '62', '2', '6', 'CONTINUOUS',
+    '0', 'LAYER', '2', 'VRF_PIPES_LIQ', '70', '0', '62', '5', '6', 'CONTINUOUS',
+    '0', 'LAYER', '2', 'VRF_PIPES_GAS', '70', '0', '62', '4', '6', 'CONTINUOUS',
+    '0', 'LAYER', '2', 'VRF_DIMENSIONS', '70', '0', '62', '1', '6', 'CONTINUOUS',
+    '0', 'LAYER', '2', 'VRF_TEXT', '70', '0', '62', '7', '6', 'CONTINUOUS',
+    '0', 'ENDTAB',
     '0', 'ENDSEC',
     '0', 'SECTION',
     '2', 'ENTITIES',
@@ -167,41 +183,90 @@ export function exportDrawingDxf(project: VrfProject, systemId?: string): { file
   const addLine = (layer: string, x1: number, y1: number, x2: number, y2: number) => {
     lines.push('0', 'LINE', '8', layer, '10', String(x1), '20', String(-y1), '11', String(x2), '21', String(-y2));
   };
+  const addCircle = (layer: string, cx: number, cy: number, r: number) => {
+    lines.push('0', 'CIRCLE', '8', layer, '10', String(cx), '20', String(-cy), '40', String(r));
+  };
+  const addRect = (layer: string, x: number, y: number, w: number, h: number) => {
+    addLine(layer, x, y, x + w, y);
+    addLine(layer, x + w, y, x + w, y + h);
+    addLine(layer, x + w, y + h, x, y + h);
+    addLine(layer, x, y + h, x, y);
+  };
   const addText = (layer: string, x: number, y: number, h: number, text: string) => {
     lines.push('0', 'TEXT', '8', layer, '10', String(x), '20', String(-y), '40', String(h), '1', text);
   };
 
+  // Drawing sheet frame & title block
+  addRect('VRF_BORDER', 0, 0, 1400, 750);
+  addRect('VRF_BORDER', 0, 690, 1400, 60);
+  addText('VRF_TEXT', 20, 715, 10, `BLUE STAR VRF VS - ${project.details.projectName} (${project.details.date})`);
+  addText('VRF_TEXT', 20, 735, 8, `Customer: ${project.details.customer.name || '-'} | Engineer: ${project.details.bsl.engineerName || '-'}`);
+
   for (const item of items) {
     const x = item.sldX;
     const y = item.sldY;
-    const w = 120;
-    const ht = 50;
+    const w = 124;
+    const ht = 54;
     const layer =
       item.category === 'OUTDOOR_UNIT'
         ? 'VRF_ODU'
         : item.category === 'REFRIGERANT_ACCESSORY'
         ? 'VRF_REFNET'
         : 'VRF_IDU';
-    addLine(layer, x, y, x + w, y);
-    addLine(layer, x + w, y, x + w, y + ht);
-    addLine(layer, x + w, y + ht, x, y + ht);
-    addLine(layer, x, y + ht, x, y);
-    addText('VRF_TEXT', x + 5, y + 16, 8, `${item.equipmentId} ${item.modelNumber}`);
+
+    addRect(layer, x, y, w, ht);
+    if (item.category === 'OUTDOOR_UNIT') {
+      addCircle(layer, x + 22, y + 22, 10);
+      addCircle(layer, x + 46, y + 22, 8);
+    } else if (item.category === 'REFRIGERANT_ACCESSORY') {
+      addLine(layer, x + 10, y + 27, x + 40, y + 27);
+      addLine(layer, x + 40, y + 27, x + 65, y + 12);
+      addLine(layer, x + 40, y + 27, x + 65, y + 42);
+    } else if (item.category === 'INDOOR_UNIT') {
+      addLine(layer, x + 6, y + 6, x + 28, y + 28);
+      addLine(layer, x + 28, y + 6, x + 6, y + 28);
+    }
+    addText('VRF_TEXT', x + 6, y + 18, 7, `${item.equipmentId}`);
+    addText('VRF_TEXT', x + 6, y + 32, 6, `${item.modelNumber}`);
+    addText('VRF_TEXT', x + 6, y + 46, 5.5, `${item.floor} / ${item.room}`);
   }
 
   for (const pipe of pipes) {
     const from = items.find((i) => i.equipmentId === pipe.fromEquipmentId && i.systemId === pipe.systemId);
     const to = items.find((i) => i.equipmentId === pipe.toEquipmentId && i.systemId === pipe.systemId);
     if (!from || !to) continue;
-    const x1 = from.sldX + 60;
-    const y1 = from.sldY + 25;
-    const x2 = to.sldX + 60;
-    const y2 = to.sldY + 25;
-    const mx = (x1 + x2) / 2;
-    addLine('VRF_PIPES', x1, y1, mx, y1);
-    addLine('VRF_PIPES', mx, y1, mx, y2);
-    addLine('VRF_PIPES', mx, y2, x2, y2);
-    addText('VRF_TEXT', mx + 4, (y1 + y2) / 2, 7, `${pipe.diameterMm}/${pipe.gasDiameterMm}mm ${pipe.lengthM}m`);
+    const x1 = from.sldX + 62;
+    const y1 = from.sldY + 27;
+    const x2 = to.sldX + 62;
+    const y2 = to.sldY + 27;
+    const pts =
+      pipe.waypoints.length > 0
+        ? [{ x: x1, y: y1 }, ...pipe.waypoints, { x: x2, y: y2 }]
+        : [
+            { x: x1, y: y1 },
+            { x: (x1 + x2) / 2, y: y1 },
+            { x: (x1 + x2) / 2, y: y2 },
+            { x: x2, y: y2 },
+          ];
+    for (let i = 1; i < pts.length; i += 1) {
+      addLine('VRF_PIPES_LIQ', pts[i - 1].x, pts[i - 1].y, pts[i].x, pts[i].y);
+      if (pipe.pipeType !== 'Oil Equalising' && pipe.gasDiameterMm > 0) {
+        addLine('VRF_PIPES_GAS', pts[i - 1].x + 4, pts[i - 1].y + 4, pts[i].x + 4, pts[i].y + 4);
+      }
+    }
+    const mid = pts[Math.floor(pts.length / 2)];
+    addText('VRF_TEXT', mid.x + 5, mid.y - 4, 6.5, `${pipe.diameterMm}/${pipe.gasDiameterMm}mm ${pipe.lengthM}m`);
+  }
+
+  for (const ann of annotations) {
+    if (ann.kind === 'dimension' && ann.x2 !== undefined && ann.y2 !== undefined) {
+      addLine('VRF_DIMENSIONS', ann.x, ann.y, ann.x2, ann.y2);
+      addCircle('VRF_DIMENSIONS', ann.x, ann.y, 3);
+      addCircle('VRF_DIMENSIONS', ann.x2, ann.y2, 3);
+      addText('VRF_DIMENSIONS', (ann.x + ann.x2) / 2, (ann.y + ann.y2) / 2 - 5, 7, ann.text);
+    } else {
+      addText('VRF_TEXT', ann.x, ann.y, 8, ann.text);
+    }
   }
 
   lines.push('0', 'ENDSEC', '0', 'EOF');

@@ -78,6 +78,7 @@ export interface CatalogItem {
   type: EquipmentType;
   manufacturer: string;
   shortLabel: string;
+  dischargeType?: 'Top Discharge' | 'Side Discharge';
   capacityKw: number;
   heatingCapacityKw: number;
   hp?: number;
@@ -87,6 +88,7 @@ export interface CatalogItem {
   supportedCapacityMaxKw?: number;
   refrigerantType: string;
   electricalSpec: string;
+  compatibleAccessories?: string;
   approved: boolean;
   isCustom?: boolean;
   description: string;

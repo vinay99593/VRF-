@@ -10,19 +10,19 @@ export interface ToolbarSymbolItem {
 }
 
 export const CAD_TOOLBAR_ITEMS: ToolbarSymbolItem[] = [
-  { id: 'odu', label: 'Outdoor Unit (ODU)', shortLabel: 'ODU', category: 'OUTDOOR_UNIT', typeName: 'Individual Outdoor Unit', defaultModel: 'IVRFB-20 TCN' },
+  { id: 'odu', label: 'Change / Place Outdoor Unit (ODU)', shortLabel: 'Change ODU', category: 'OUTDOOR_UNIT', typeName: 'Individual Outdoor Unit', defaultModel: 'IVRFB-20 TCN' },
   { id: 'refnet', label: 'Branch Joint / Refnet', shortLabel: 'Refnet', category: 'REFRIGERANT_ACCESSORY', typeName: 'Y Branch', defaultModel: 'B BVRJ-8-19-I' },
-  { id: 'pipe', label: 'Refrigerant Pipe / Line', shortLabel: 'Line', category: 'PIPE', typeName: 'Liquid', defaultModel: 'PIPE' },
+  { id: 'pipe', label: 'Refrigerant Line (Manual Pipe)', shortLabel: 'Line', category: 'PIPE', typeName: 'Liquid', defaultModel: 'PIPE' },
   { id: 'highwall', label: 'High Wall Indoor Unit', shortLabel: 'High Wall', category: 'INDOOR_UNIT', typeName: 'High Wall', defaultModel: 'VHW 12B' },
   { id: 'flceil', label: 'Floor/Ceiling Indoor Unit', shortLabel: 'Fl/Ceil', category: 'INDOOR_UNIT', typeName: 'Floor/Ceiling', defaultModel: 'VFC-24' },
-  { id: 'vertical', label: 'Vertical Indoor Unit', shortLabel: 'Verticool', category: 'INDOOR_UNIT', typeName: 'Vertical', defaultModel: 'VFS-48' },
+  { id: 'vertical', label: 'Vertical Indoor Unit', shortLabel: 'Vertical', category: 'INDOOR_UNIT', typeName: 'Vertical', defaultModel: 'VFS-48' },
   { id: '1way', label: '1-Way Cassette', shortLabel: '1-Way', category: 'INDOOR_UNIT', typeName: '1-Way Cassette', defaultModel: 'V1W-12' },
   { id: '2way', label: '2-Way Cassette', shortLabel: '2-Way', category: 'INDOOR_UNIT', typeName: '2-Way Cassette', defaultModel: 'V2W-18' },
   { id: 'compact', label: 'Compact Indoor Unit', shortLabel: 'Compact', category: 'INDOOR_UNIT', typeName: 'Compact', defaultModel: 'VCC08' },
   { id: '4way', label: '4-Way Cassette', shortLabel: '4-Way', category: 'INDOOR_UNIT', typeName: '4-Way Cassette', defaultModel: 'VLC18' },
   { id: 'concealed', label: 'Concealed Ductable', shortLabel: 'Concealed', category: 'INDOOR_UNIT', typeName: 'Concealed Ductable', defaultModel: 'DCD36' },
   { id: 'ductable', label: 'Ductable Indoor Unit', shortLabel: 'Ductable', category: 'INDOOR_UNIT', typeName: 'Ductable', defaultModel: 'DSD48' },
-  { id: 'tfa', label: 'Fresh Air Unit', shortLabel: 'TFA', category: 'INDOOR_UNIT', typeName: 'Fresh Air Unit', defaultModel: 'VTFA-56' },
+  { id: 'tfa', label: 'Fresh Air Unit (TFA)', shortLabel: 'Fresh Air', category: 'INDOOR_UNIT', typeName: 'Fresh Air Unit', defaultModel: 'VTFA-56' },
   { id: 'hrv', label: 'HRV', shortLabel: 'HRV', category: 'INDOOR_UNIT', typeName: 'HRV', defaultModel: 'VHRV-1000' },
   { id: 'vsd', label: 'VSD', shortLabel: 'VSD', category: 'INDOOR_UNIT', typeName: 'VSD', defaultModel: 'VSD-48' },
   { id: 'vfm', label: 'VFM', shortLabel: 'VFM', category: 'INDOOR_UNIT', typeName: 'VFM', defaultModel: 'VFM-24' },

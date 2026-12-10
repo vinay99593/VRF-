@@ -5,6 +5,8 @@ import path from 'path';
 import { createServer as createViteServer } from 'vite';
 import { requireAuth, type AuthRequest } from './src/middleware/auth.ts';
 import {
+  bulkUpsertCatalogItemsInDb,
+  deleteCatalogItemInDb,
   deleteProjectInDb,
   getCatalogFromDb,
   getOrCreateUser,
@@ -91,6 +93,41 @@ app.post('/api/catalog', requireAuth, async (req: AuthRequest, res) => {
     res.json({ item: saved });
   } catch (error) {
     const message = error instanceof Error ? error.message : 'Failed to save catalog model';
+    res.status(500).json({ error: message });
+  }
+});
+
+app.post('/api/catalog/import', requireAuth, async (req: AuthRequest, res) => {
+  try {
+    const { items } = req.body as { items?: CatalogItem[] };
+    if (!Array.isArray(items) || items.length === 0) {
+      res.status(400).json({ error: 'Catalog items array is required.' });
+      return;
+    }
+    const importedCount = await bulkUpsertCatalogItemsInDb(req.user!.uid, items);
+    const catalog = await getCatalogFromDb();
+    res.json({ importedCount, items: catalog });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : 'Failed to import catalog';
+    res.status(500).json({ error: message });
+  }
+});
+
+app.delete('/api/catalog/:modelNumber', requireAuth, async (req: AuthRequest, res) => {
+  try {
+    const modelNumber = decodeURIComponent(String(req.params.modelNumber || ''));
+    if (!modelNumber) {
+      res.status(400).json({ error: 'Model number is required.' });
+      return;
+    }
+    const ok = await deleteCatalogItemInDb(modelNumber);
+    if (!ok) {
+      res.status(404).json({ error: 'Model not found.' });
+      return;
+    }
+    res.json({ deleted: true });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : 'Failed to delete catalog model';
     res.status(500).json({ error: message });
   }
 });

@@ -1,5 +1,7 @@
 import React, { useMemo, useState } from 'react';
+import * as XLSX from 'xlsx';
 import {
+  BookOpen,
   CheckCircle2,
   Copy,
   Download,
@@ -9,6 +11,7 @@ import {
   FileText,
   FolderOpen,
   Layers,
+  Pencil,
   Plus,
   Trash2,
   Upload,
@@ -1568,207 +1571,825 @@ export const CloudProjectsModal: React.FC<{
   );
 };
 
-/* 6. Utilities: Equipment Library Modal (Browse & Add Custom Models) */
+/* 6. Utilities: Equipment Library Modal (Separate ODU/IDU/REFNET/OTHER + Edit/Delete + Excel/CSV Import) */
+const TYPE_OPTIONS_BY_CATEGORY: Record<EquipmentCategory, EquipmentType[]> = {
+  INDOOR_UNIT: [
+    'High Wall',
+    'Floor/Ceiling',
+    'Vertical',
+    '1-Way Cassette',
+    '2-Way Cassette',
+    'Compact',
+    '4-Way Cassette',
+    'Concealed Ductable',
+    'Ductable',
+    'Fresh Air Unit',
+    'HRV',
+    'VSD',
+    'VFM',
+    'AHU',
+    'Wall Mounted',
+    'Ceiling Suspended',
+    'Floor Standing',
+  ],
+  OUTDOOR_UNIT: ['Individual Outdoor Unit', 'Modular Outdoor Combination'],
+  REFRIGERANT_ACCESSORY: [
+    'Refnet Joint',
+    'Y Branch',
+    'Branch Joint',
+    'Header',
+    'Manufacturer Accessory',
+  ],
+  OTHER_EQUIPMENT: [
+    'Wired Controller',
+    'Central Controller',
+    'Communication Accessory',
+    'Drain Accessory',
+    'Electrical Accessory',
+  ],
+};
+
+function parseImportedCategory(raw: unknown): EquipmentCategory {
+  const s = String(raw || '').trim().toUpperCase();
+  if (s.includes('OUTDOOR') || s === 'ODU') return 'OUTDOOR_UNIT';
+  if (s.includes('REFNET') || s.includes('BRANCH') || s.includes('REFRIGERANT') || s === 'HEADER') {
+    return 'REFRIGERANT_ACCESSORY';
+  }
+  if (s.includes('OTHER') || s.includes('CTRL') || s.includes('CONTROL') || s.includes('DRAIN') || s.includes('ELEC')) {
+    return 'OTHER_EQUIPMENT';
+  }
+  return 'INDOOR_UNIT';
+}
+
 export const EquipmentLibraryModal: React.FC<{
   catalog: CatalogItem[];
   onSaveModel: (item: CatalogItem) => Promise<void>;
+  onDeleteModel: (modelNumber: string) => Promise<void>;
+  onImportModels: (items: CatalogItem[]) => Promise<void>;
   onClose: () => void;
-}> = ({ catalog, onSaveModel, onClose }) => {
+}> = ({ catalog, onSaveModel, onDeleteModel, onImportModels, onClose }) => {
   const [catFilter, setCatFilter] = useState<'ALL' | EquipmentCategory>('ALL');
+  const [oduSubFilter, setOduSubFilter] = useState<'ALL' | 'TOP' | 'SIDE' | 'MODULAR'>('ALL');
   const [search, setSearch] = useState('');
+  const [editingOriginalModel, setEditingOriginalModel] = useState<string | null>(null);
+
   const [modelNumber, setModelNumber] = useState('');
   const [category, setCategory] = useState<EquipmentCategory>('INDOOR_UNIT');
   const [type, setType] = useState<EquipmentType>('4-Way Cassette');
+  const [dischargeType, setDischargeType] = useState<'Top Discharge' | 'Side Discharge'>('Top Discharge');
+  const [manufacturer, setManufacturer] = useState('Blue Star');
   const [capacityKw, setCapacityKw] = useState(7.1);
   const [heatingCapacityKw, setHeatingCapacityKw] = useState(8.0);
   const [hp, setHp] = useState(0);
+  const [nominalPipeLiquidMm, setNominalPipeLiquidMm] = useState<string>('9.5');
+  const [nominalPipeGasMm, setNominalPipeGasMm] = useState<string>('15.9');
+  const [supportedCapacityMinKw, setSupportedCapacityMinKw] = useState<string>('');
+  const [supportedCapacityMaxKw, setSupportedCapacityMaxKw] = useState<string>('');
+  const [refrigerantType, setRefrigerantType] = useState('R410A');
+  const [electricalSpec, setElectricalSpec] = useState('230V / 1Ph / 50Hz');
+  const [compatibleAccessories, setCompatibleAccessories] = useState('');
+  const [description, setDescription] = useState('');
+
   const [saving, setSaving] = useState(false);
+  const [importStatus, setImportStatus] = useState<string | null>(null);
+  const [importError, setImportError] = useState<string | null>(null);
+
+  const resetForm = () => {
+    setEditingOriginalModel(null);
+    setModelNumber('');
+    setCategory('INDOOR_UNIT');
+    setType('4-Way Cassette');
+    setDischargeType('Top Discharge');
+    setManufacturer('Blue Star');
+    setCapacityKw(7.1);
+    setHeatingCapacityKw(8.0);
+    setHp(0);
+    setNominalPipeLiquidMm('9.5');
+    setNominalPipeGasMm('15.9');
+    setSupportedCapacityMinKw('');
+    setSupportedCapacityMaxKw('');
+    setRefrigerantType('R410A');
+    setElectricalSpec('230V / 1Ph / 50Hz');
+    setCompatibleAccessories('');
+    setDescription('');
+  };
+
+  const loadForEdit = (item: CatalogItem) => {
+    setEditingOriginalModel(item.modelNumber);
+    setModelNumber(item.modelNumber);
+    setCategory(item.category);
+    setType(item.type);
+    setDischargeType(item.dischargeType || 'Top Discharge');
+    setManufacturer(item.manufacturer || 'Blue Star');
+    setCapacityKw(item.capacityKw);
+    setHeatingCapacityKw(item.heatingCapacityKw);
+    setHp(item.hp ?? 0);
+    setNominalPipeLiquidMm(item.nominalPipeLiquidMm ? String(item.nominalPipeLiquidMm) : '');
+    setNominalPipeGasMm(item.nominalPipeGasMm ? String(item.nominalPipeGasMm) : '');
+    setSupportedCapacityMinKw(
+      item.supportedCapacityMinKw !== undefined ? String(item.supportedCapacityMinKw) : ''
+    );
+    setSupportedCapacityMaxKw(
+      item.supportedCapacityMaxKw !== undefined ? String(item.supportedCapacityMaxKw) : ''
+    );
+    setRefrigerantType(item.refrigerantType || 'R410A');
+    setElectricalSpec(item.electricalSpec || '');
+    setCompatibleAccessories(item.compatibleAccessories || '');
+    setDescription(item.description || '');
+  };
+
+  const counts = useMemo(() => {
+    return {
+      ALL: catalog.length,
+      OUTDOOR_UNIT: catalog.filter((c) => c.category === 'OUTDOOR_UNIT').length,
+      INDOOR_UNIT: catalog.filter((c) => c.category === 'INDOOR_UNIT').length,
+      REFRIGERANT_ACCESSORY: catalog.filter((c) => c.category === 'REFRIGERANT_ACCESSORY').length,
+      OTHER_EQUIPMENT: catalog.filter((c) => c.category === 'OTHER_EQUIPMENT').length,
+    };
+  }, [catalog]);
 
   const filtered = useMemo(() => {
     return catalog.filter((item) => {
       if (catFilter !== 'ALL' && item.category !== catFilter) return false;
+      if (catFilter === 'OUTDOOR_UNIT' && oduSubFilter !== 'ALL') {
+        if (oduSubFilter === 'TOP' && item.dischargeType === 'Side Discharge') return false;
+        if (oduSubFilter === 'SIDE' && item.dischargeType !== 'Side Discharge') return false;
+        if (oduSubFilter === 'MODULAR' && item.type !== 'Modular Outdoor Combination') return false;
+      }
       if (search.trim()) {
         const q = search.toLowerCase();
         return (
           item.modelNumber.toLowerCase().includes(q) ||
           item.type.toLowerCase().includes(q) ||
-          item.description.toLowerCase().includes(q)
+          item.description.toLowerCase().includes(q) ||
+          (item.compatibleAccessories || '').toLowerCase().includes(q)
         );
       }
       return true;
     });
-  }, [catalog, catFilter, search]);
+  }, [catalog, catFilter, oduSubFilter, search]);
 
-  const handleAdd = async (e: React.FormEvent) => {
+  const handleCategoryChange = (nextCat: EquipmentCategory) => {
+    setCategory(nextCat);
+    const validTypes = TYPE_OPTIONS_BY_CATEGORY[nextCat];
+    if (!validTypes.includes(type)) {
+      setType(validTypes[0]);
+    }
+    if (nextCat === 'OUTDOOR_UNIT') {
+      setElectricalSpec('415V / 3Ph / 50Hz');
+      if (hp <= 0) setHp(10);
+    } else if (nextCat === 'INDOOR_UNIT') {
+      setElectricalSpec('230V / 1Ph / 50Hz');
+    } else if (nextCat === 'REFRIGERANT_ACCESSORY') {
+      setElectricalSpec('Passive Copper Y-Joint');
+      setCapacityKw(0);
+      setHeatingCapacityKw(0);
+    }
+  };
+
+  const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!modelNumber.trim()) return;
+    const cleanModel = modelNumber.trim().toUpperCase();
+    if (!cleanModel) return;
     setSaving(true);
+    setImportError(null);
     try {
-      await onSaveModel({
-        modelNumber: modelNumber.trim().toUpperCase(),
+      const nextItem: CatalogItem = {
+        modelNumber: cleanModel,
         category,
         type,
-        manufacturer: 'Blue Star',
-        shortLabel: modelNumber.trim().toUpperCase(),
+        manufacturer: manufacturer.trim() || 'Blue Star',
+        shortLabel: cleanModel,
+        dischargeType: category === 'OUTDOOR_UNIT' ? dischargeType : undefined,
         capacityKw: Number(capacityKw) || 0,
         heatingCapacityKw: Number(heatingCapacityKw) || 0,
         hp: category === 'OUTDOOR_UNIT' ? Number(hp) || 10 : undefined,
-        refrigerantType: 'R410A',
-        electricalSpec: '230V / 1Ph / 50Hz',
+        nominalPipeLiquidMm: nominalPipeLiquidMm ? Number(nominalPipeLiquidMm) || undefined : undefined,
+        nominalPipeGasMm: nominalPipeGasMm ? Number(nominalPipeGasMm) || undefined : undefined,
+        supportedCapacityMinKw:
+          category === 'REFRIGERANT_ACCESSORY' && supportedCapacityMinKw !== ''
+            ? Number(supportedCapacityMinKw)
+            : undefined,
+        supportedCapacityMaxKw:
+          category === 'REFRIGERANT_ACCESSORY' && supportedCapacityMaxKw !== ''
+            ? Number(supportedCapacityMaxKw)
+            : undefined,
+        refrigerantType: refrigerantType.trim() || 'R410A',
+        electricalSpec: electricalSpec.trim() || '230V / 1Ph / 50Hz',
+        compatibleAccessories: compatibleAccessories.trim() || undefined,
         approved: true,
         isCustom: true,
-        description: `Custom Engineering Model (${type})`,
-      });
-      setModelNumber('');
+        description: description.trim() || `${manufacturer.trim() || 'Blue Star'} ${type}`,
+      };
+      if (editingOriginalModel && editingOriginalModel !== cleanModel) {
+        await onDeleteModel(editingOriginalModel);
+      }
+      await onSaveModel(nextItem);
+      setImportStatus(
+        editingOriginalModel ? `Updated model ${cleanModel}.` : `Saved model ${cleanModel}.`
+      );
+      resetForm();
     } finally {
       setSaving(false);
     }
   };
 
+  const handleDownloadImportTemplate = () => {
+    const headers = [
+      'modelNumber',
+      'category',
+      'type',
+      'dischargeType',
+      'manufacturer',
+      'hp',
+      'capacityKw',
+      'heatingCapacityKw',
+      'nominalPipeLiquidMm',
+      'nominalPipeGasMm',
+      'supportedCapacityMinKw',
+      'supportedCapacityMaxKw',
+      'refrigerantType',
+      'electricalSpec',
+      'compatibleAccessories',
+      'description',
+    ];
+    const sampleRows = [
+      [
+        'EXAMPLE-ODU-01',
+        'OUTDOOR_UNIT',
+        'Individual Outdoor Unit',
+        'Side Discharge',
+        'Blue Star',
+        '10',
+        '28.0',
+        '31.5',
+        '9.5',
+        '22.2',
+        '',
+        '',
+        'R410A',
+        '415V / 3Ph / 50Hz',
+        'BVRJ-8-19-I',
+        'Side Discharge VRF ODU (replace with verified datasheet model)',
+      ],
+      [
+        'EXAMPLE-IDU-01',
+        'INDOOR_UNIT',
+        '4-Way Cassette',
+        '',
+        'Blue Star',
+        '',
+        '7.1',
+        '8.0',
+        '9.5',
+        '15.9',
+        '',
+        '',
+        'R410A',
+        '230V / 1Ph / 50Hz',
+        'Wired Controller',
+        'Standard 4-Way Cassette IDU',
+      ],
+    ];
+    const csv = [headers.join(','), ...sampleRows.map((r) => r.map((v) => `"${v}"`).join(','))].join('\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'blue_star_vrf_catalog_template.csv';
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const handleImportFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    setImportError(null);
+    setImportStatus(null);
+    try {
+      const buf = await file.arrayBuffer();
+      const wb = XLSX.read(buf, { type: 'array' });
+      const firstSheet = wb.SheetNames[0];
+      if (!firstSheet) {
+        setImportError('No worksheet found in uploaded file.');
+        return;
+      }
+      const rows = XLSX.utils.sheet_to_json<Record<string, unknown>>(wb.Sheets[firstSheet], {
+        defval: '',
+      });
+      if (!rows.length) {
+        setImportError('Uploaded file contains no rows.');
+        return;
+      }
+
+      const parsedItems: CatalogItem[] = [];
+      for (const row of rows) {
+        const getField = (...keys: string[]) => {
+          for (const k of keys) {
+            const matchKey = Object.keys(row).find(
+              (rk) => rk.trim().toLowerCase() === k.toLowerCase()
+            );
+            if (matchKey !== undefined && String(row[matchKey]).trim() !== '') {
+              return row[matchKey];
+            }
+          }
+          return undefined;
+        };
+
+        const rawModel = String(
+          getField('modelNumber', 'model', 'Model Number', 'Model No', 'Model') || ''
+        )
+          .trim()
+          .toUpperCase();
+        if (!rawModel) continue;
+
+        const cat = parseImportedCategory(getField('category', 'Category'));
+        const rawType = String(getField('type', 'Type', 'Equipment Type') || '').trim();
+        const validTypes = TYPE_OPTIONS_BY_CATEGORY[cat];
+        const resolvedType = (validTypes.find(
+          (t) => t.toLowerCase() === rawType.toLowerCase()
+        ) || (rawType as EquipmentType) || validTypes[0]) as EquipmentType;
+
+        const rawDischarge = String(getField('dischargeType', 'Discharge Type') || '').trim();
+        const resolvedDischarge =
+          cat === 'OUTDOOR_UNIT'
+            ? rawDischarge.toLowerCase().includes('side')
+              ? 'Side Discharge'
+              : 'Top Discharge'
+            : undefined;
+
+        parsedItems.push({
+          modelNumber: rawModel,
+          category: cat,
+          type: resolvedType,
+          manufacturer: String(getField('manufacturer', 'Manufacturer') || 'Blue Star').trim(),
+          shortLabel: rawModel,
+          dischargeType: resolvedDischarge,
+          capacityKw: Number(getField('capacityKw', 'Cool kW', 'Cooling kW', 'Capacity kW')) || 0,
+          heatingCapacityKw:
+            Number(getField('heatingCapacityKw', 'Heat kW', 'Heating kW')) || 0,
+          hp:
+            cat === 'OUTDOOR_UNIT'
+              ? Number(getField('hp', 'HP', 'ODU HP')) || undefined
+              : undefined,
+          nominalPipeLiquidMm:
+            Number(getField('nominalPipeLiquidMm', 'Liquid mm', 'Liquid Dia')) || undefined,
+          nominalPipeGasMm:
+            Number(getField('nominalPipeGasMm', 'Gas mm', 'Gas Dia')) || undefined,
+          supportedCapacityMinKw:
+            getField('supportedCapacityMinKw', 'Min kW') !== undefined
+              ? Number(getField('supportedCapacityMinKw', 'Min kW'))
+              : undefined,
+          supportedCapacityMaxKw:
+            getField('supportedCapacityMaxKw', 'Max kW') !== undefined
+              ? Number(getField('supportedCapacityMaxKw', 'Max kW'))
+              : undefined,
+          refrigerantType: String(getField('refrigerantType', 'Refrigerant') || 'R410A').trim(),
+          electricalSpec: String(
+            getField('electricalSpec', 'Electrical', 'Power') ||
+              (cat === 'OUTDOOR_UNIT' ? '415V / 3Ph / 50Hz' : '230V / 1Ph / 50Hz')
+          ).trim(),
+          compatibleAccessories:
+            String(getField('compatibleAccessories', 'Accessories') || '').trim() || undefined,
+          approved: true,
+          isCustom: true,
+          description: String(
+            getField('description', 'Description') || `Imported ${resolvedType} (${rawModel})`
+          ).trim(),
+        });
+      }
+
+      if (parsedItems.length === 0) {
+        setImportError(
+          'No valid rows with a Model Number column were found. Download the CSV template to check column names.'
+        );
+        return;
+      }
+
+      await onImportModels(parsedItems);
+      setImportStatus(`Imported ${parsedItems.length} verified model(s) from ${file.name}.`);
+    } catch {
+      setImportError('Could not read Excel or CSV file. Please verify the file format.');
+    }
+  };
+
   return (
-    <div className="fixed inset-0 z-50 bg-slate-900/45 flex items-center justify-center p-4">
-      <div className="bg-white border border-slate-300 rounded-lg shadow-xl w-full max-w-4xl max-h-[90vh] flex flex-col overflow-hidden">
-        <div className="px-4 py-3 bg-[#0B2C52] text-white flex items-center justify-between">
-          <h3 className="text-sm font-semibold">Utilities — VRF Equipment Library</h3>
-          <button type="button" onClick={onClose} className="text-white/80 hover:text-white">
-            <X className="w-4 h-4" />
-          </button>
+    <div className="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4">
+      <div className="bg-white border border-slate-300 rounded-lg shadow-xl w-full max-w-6xl max-h-[92vh] flex flex-col overflow-hidden">
+        <div className="px-4 py-3 bg-[#0B2C52] text-white flex items-center justify-between gap-3">
+          <div>
+            <h3 className="text-sm font-semibold">
+              Utilities — Editable VRF Equipment Library (ODU · IDU · Refnet · Other)
+            </h3>
+            <p className="text-[11px] text-blue-100">
+              Add, edit, delete, or import verified manufacturer Excel (.xlsx) / CSV catalogs.
+            </p>
+          </div>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={handleDownloadImportTemplate}
+              className="px-2.5 py-1 bg-white/10 hover:bg-white/20 text-white rounded text-[11px] inline-flex items-center gap-1"
+            >
+              <Download className="w-3.5 h-3.5" />
+              CSV Template
+            </button>
+            <label className="px-2.5 py-1 bg-[#0052A5] hover:bg-[#004185] text-white rounded text-[11px] font-medium inline-flex items-center gap-1 cursor-pointer">
+              <Upload className="w-3.5 h-3.5" />
+              Import Excel / CSV
+              <input
+                type="file"
+                accept=".xlsx,.xls,.csv,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+                onChange={handleImportFile}
+                className="hidden"
+              />
+            </label>
+            <button type="button" onClick={onClose} className="text-white/80 hover:text-white ml-1">
+              <X className="w-4 h-4" />
+            </button>
+          </div>
         </div>
 
         <div className="p-5 overflow-y-auto space-y-4 text-xs">
-          <form onSubmit={handleAdd} className="border border-slate-200 rounded p-3 bg-slate-50 grid grid-cols-2 sm:grid-cols-6 gap-2 items-end">
-            <div>
-              <label className="block text-[11px] text-slate-600 mb-1">Model Number *</label>
-              <input
-                type="text"
-                required
-                placeholder="e.g. VLC24-C"
-                value={modelNumber}
-                onChange={(e) => setModelNumber(e.target.value)}
-                className="w-full border border-slate-200 rounded px-2 py-1 bg-white font-mono"
-              />
+          {importStatus && (
+            <div className="p-2.5 bg-emerald-50 border border-emerald-200 rounded text-emerald-800 font-medium">
+              {importStatus}
             </div>
-            <div>
-              <label className="block text-[11px] text-slate-600 mb-1">Category</label>
-              <select
-                value={category}
-                onChange={(e) => setCategory(e.target.value as EquipmentCategory)}
-                className="w-full border border-slate-200 rounded px-2 py-1 bg-white"
+          )}
+          {importError && (
+            <div className="p-2.5 bg-red-50 border border-red-200 rounded text-red-700 font-medium">
+              {importError}
+            </div>
+          )}
+
+          {/* Add / Edit Model Form */}
+          <form
+            onSubmit={handleSave}
+            className="border border-slate-200 rounded-md p-3.5 bg-slate-50 space-y-2.5"
+          >
+            <div className="flex items-center justify-between">
+              <span className="font-semibold text-[#0B2C52]">
+                {editingOriginalModel
+                  ? `Editing Model: ${editingOriginalModel}`
+                  : 'Add New Verified Equipment Model'}
+              </span>
+              {editingOriginalModel && (
+                <button
+                  type="button"
+                  onClick={resetForm}
+                  className="text-[11px] text-slate-600 hover:text-slate-900 underline"
+                >
+                  Cancel Edit
+                </button>
+              )}
+            </div>
+
+            <div className="grid grid-cols-2 sm:grid-cols-6 gap-2">
+              <div>
+                <label className="block text-[11px] text-slate-600 mb-1">Model Number *</label>
+                <input
+                  type="text"
+                  required
+                  placeholder="e.g. IVRFB-16 TCN"
+                  value={modelNumber}
+                  onChange={(e) => setModelNumber(e.target.value)}
+                  className="w-full border border-slate-200 rounded px-2 py-1 bg-white font-mono"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] text-slate-600 mb-1">Category</label>
+                <select
+                  value={category}
+                  onChange={(e) => handleCategoryChange(e.target.value as EquipmentCategory)}
+                  className="w-full border border-slate-200 rounded px-2 py-1 bg-white"
+                >
+                  <option value="INDOOR_UNIT">Indoor Unit (IDU)</option>
+                  <option value="OUTDOOR_UNIT">Outdoor Unit (ODU)</option>
+                  <option value="REFRIGERANT_ACCESSORY">Refnet / Branch</option>
+                  <option value="OTHER_EQUIPMENT">Other / Controller</option>
+                </select>
+              </div>
+              <div>
+                <label className="block text-[11px] text-slate-600 mb-1">Equipment Type</label>
+                <select
+                  value={type}
+                  onChange={(e) => setType(e.target.value as EquipmentType)}
+                  className="w-full border border-slate-200 rounded px-2 py-1 bg-white"
+                >
+                  {TYPE_OPTIONS_BY_CATEGORY[category].map((t) => (
+                    <option key={t} value={t}>
+                      {t}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              {category === 'OUTDOOR_UNIT' ? (
+                <div>
+                  <label className="block text-[11px] text-slate-600 mb-1">Discharge Type</label>
+                  <select
+                    value={dischargeType}
+                    onChange={(e) =>
+                      setDischargeType(e.target.value as 'Top Discharge' | 'Side Discharge')
+                    }
+                    className="w-full border border-slate-200 rounded px-2 py-1 bg-white"
+                  >
+                    <option value="Top Discharge">Top Discharge</option>
+                    <option value="Side Discharge">Side Discharge</option>
+                  </select>
+                </div>
+              ) : (
+                <div>
+                  <label className="block text-[11px] text-slate-600 mb-1">Manufacturer</label>
+                  <input
+                    type="text"
+                    value={manufacturer}
+                    onChange={(e) => setManufacturer(e.target.value)}
+                    className="w-full border border-slate-200 rounded px-2 py-1 bg-white"
+                  />
+                </div>
+              )}
+              <div>
+                <label className="block text-[11px] text-slate-600 mb-1">Cool Cap. (kW)</label>
+                <input
+                  type="number"
+                  step="0.1"
+                  value={capacityKw}
+                  onChange={(e) => setCapacityKw(Number(e.target.value))}
+                  className="w-full border border-slate-200 rounded px-2 py-1 bg-white font-mono"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] text-slate-600 mb-1">
+                  {category === 'OUTDOOR_UNIT' ? 'ODU HP' : 'Heat Cap. (kW)'}
+                </label>
+                <input
+                  type="number"
+                  step="0.1"
+                  value={category === 'OUTDOOR_UNIT' ? hp : heatingCapacityKw}
+                  onChange={(e) =>
+                    category === 'OUTDOOR_UNIT'
+                      ? setHp(Number(e.target.value))
+                      : setHeatingCapacityKw(Number(e.target.value))
+                  }
+                  className="w-full border border-slate-200 rounded px-2 py-1 bg-white font-mono"
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 sm:grid-cols-6 gap-2 items-end">
+              <div>
+                <label className="block text-[11px] text-slate-600 mb-1">Liquid Pipe (mm)</label>
+                <input
+                  type="number"
+                  step="0.1"
+                  placeholder="9.5"
+                  value={nominalPipeLiquidMm}
+                  onChange={(e) => setNominalPipeLiquidMm(e.target.value)}
+                  className="w-full border border-slate-200 rounded px-2 py-1 bg-white font-mono"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] text-slate-600 mb-1">Gas Pipe (mm)</label>
+                <input
+                  type="number"
+                  step="0.1"
+                  placeholder="15.9"
+                  value={nominalPipeGasMm}
+                  onChange={(e) => setNominalPipeGasMm(e.target.value)}
+                  className="w-full border border-slate-200 rounded px-2 py-1 bg-white font-mono"
+                />
+              </div>
+              {category === 'REFRIGERANT_ACCESSORY' ? (
+                <>
+                  <div>
+                    <label className="block text-[11px] text-slate-600 mb-1">Min Load (kW)</label>
+                    <input
+                      type="number"
+                      step="0.1"
+                      value={supportedCapacityMinKw}
+                      onChange={(e) => setSupportedCapacityMinKw(e.target.value)}
+                      className="w-full border border-slate-200 rounded px-2 py-1 bg-white font-mono"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] text-slate-600 mb-1">Max Load (kW)</label>
+                    <input
+                      type="number"
+                      step="0.1"
+                      value={supportedCapacityMaxKw}
+                      onChange={(e) => setSupportedCapacityMaxKw(e.target.value)}
+                      className="w-full border border-slate-200 rounded px-2 py-1 bg-white font-mono"
+                    />
+                  </div>
+                </>
+              ) : (
+                <>
+                  <div>
+                    <label className="block text-[11px] text-slate-600 mb-1">Electrical Spec</label>
+                    <input
+                      type="text"
+                      value={electricalSpec}
+                      onChange={(e) => setElectricalSpec(e.target.value)}
+                      className="w-full border border-slate-200 rounded px-2 py-1 bg-white"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] text-slate-600 mb-1">Accessories</label>
+                    <input
+                      type="text"
+                      placeholder="e.g. Wired Controller"
+                      value={compatibleAccessories}
+                      onChange={(e) => setCompatibleAccessories(e.target.value)}
+                      className="w-full border border-slate-200 rounded px-2 py-1 bg-white"
+                    />
+                  </div>
+                </>
+              )}
+              <div>
+                <label className="block text-[11px] text-slate-600 mb-1">Description</label>
+                <input
+                  type="text"
+                  placeholder="Engineering specification"
+                  value={description}
+                  onChange={(e) => setDescription(e.target.value)}
+                  className="w-full border border-slate-200 rounded px-2 py-1 bg-white"
+                />
+              </div>
+              <button
+                type="submit"
+                disabled={saving}
+                className="px-3 py-1.5 bg-[#0052A5] hover:bg-[#004185] text-white rounded font-medium inline-flex items-center justify-center gap-1"
               >
-                <option value="INDOOR_UNIT">Indoor Unit</option>
-                <option value="OUTDOOR_UNIT">Outdoor Unit</option>
-                <option value="REFRIGERANT_ACCESSORY">Refnet / Branch</option>
-                <option value="OTHER_EQUIPMENT">Other Equipment</option>
-              </select>
+                <Plus className="w-3.5 h-3.5" />
+                {saving
+                  ? 'Saving...'
+                  : editingOriginalModel
+                  ? 'Update Model'
+                  : 'Add Model'}
+              </button>
             </div>
-            <div>
-              <label className="block text-[11px] text-slate-600 mb-1">Type</label>
-              <input
-                type="text"
-                value={type}
-                onChange={(e) => setType(e.target.value as EquipmentType)}
-                className="w-full border border-slate-200 rounded px-2 py-1 bg-white"
-              />
-            </div>
-            <div>
-              <label className="block text-[11px] text-slate-600 mb-1">Cool (kW)</label>
-              <input
-                type="number"
-                step="0.1"
-                value={capacityKw}
-                onChange={(e) => setCapacityKw(Number(e.target.value))}
-                className="w-full border border-slate-200 rounded px-2 py-1 bg-white font-mono"
-              />
-            </div>
-            <div>
-              <label className="block text-[11px] text-slate-600 mb-1">
-                {category === 'OUTDOOR_UNIT' ? 'ODU HP' : 'Heat (kW)'}
-              </label>
-              <input
-                type="number"
-                step="0.1"
-                value={category === 'OUTDOOR_UNIT' ? hp : heatingCapacityKw}
-                onChange={(e) =>
-                  category === 'OUTDOOR_UNIT'
-                    ? setHp(Number(e.target.value))
-                    : setHeatingCapacityKw(Number(e.target.value))
-                }
-                className="w-full border border-slate-200 rounded px-2 py-1 bg-white font-mono"
-              />
-            </div>
-            <button
-              type="submit"
-              disabled={saving}
-              className="px-3 py-1.5 bg-[#0052A5] hover:bg-[#004185] text-white rounded font-medium inline-flex items-center justify-center gap-1"
-            >
-              <Plus className="w-3.5 h-3.5" />
-              {saving ? 'Saving...' : 'Add Model'}
-            </button>
           </form>
 
-          <div className="flex flex-wrap items-center gap-2">
-            <input
-              type="text"
-              placeholder="Search models..."
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              className="border border-slate-200 rounded px-2.5 py-1.5 w-60"
-            />
-            {(['ALL', 'INDOOR_UNIT', 'OUTDOOR_UNIT', 'REFRIGERANT_ACCESSORY', 'OTHER_EQUIPMENT'] as const).map(
-              (c) => (
+          {/* Category Tabs (ODU, IDU, Refnet, Other) + ODU Sub-Filter */}
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center gap-1.5">
+              {(
+                [
+                  ['ALL', `All (${counts.ALL})`],
+                  ['OUTDOOR_UNIT', `Outdoor Units (${counts.OUTDOOR_UNIT})`],
+                  ['INDOOR_UNIT', `Indoor Units (${counts.INDOOR_UNIT})`],
+                  ['REFRIGERANT_ACCESSORY', `Refnets / Branches (${counts.REFRIGERANT_ACCESSORY})`],
+                  ['OTHER_EQUIPMENT', `Other / Controllers (${counts.OTHER_EQUIPMENT})`],
+                ] as const
+              ).map(([c, label]) => (
                 <button
                   key={c}
                   type="button"
                   onClick={() => setCatFilter(c)}
                   className={`px-2.5 py-1 rounded border text-[11px] font-medium ${
                     catFilter === c
+                      ? 'bg-[#0B2C52] text-white border-[#0B2C52]'
+                      : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+
+            <input
+              type="text"
+              placeholder="Search model, type, description..."
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              className="border border-slate-200 rounded px-2.5 py-1.5 w-60"
+            />
+          </div>
+
+          {catFilter === 'OUTDOOR_UNIT' && (
+            <div className="flex flex-wrap items-center gap-1.5 bg-blue-50/60 border border-blue-200 rounded px-3 py-1.5 text-[11px]">
+              <span className="font-semibold text-[#0B2C52] mr-1">ODU View:</span>
+              {(
+                [
+                  ['ALL', 'All ODUs'],
+                  ['TOP', 'Top Discharge'],
+                  ['SIDE', 'Side Discharge'],
+                  ['MODULAR', 'Modular Combinations'],
+                ] as const
+              ).map(([k, lbl]) => (
+                <button
+                  key={k}
+                  type="button"
+                  onClick={() => setOduSubFilter(k)}
+                  className={`px-2 py-0.5 rounded border ${
+                    oduSubFilter === k
                       ? 'bg-[#0052A5] text-white border-[#0052A5]'
                       : 'bg-white text-slate-700 border-slate-200'
                   }`}
                 >
-                  {c === 'ALL' ? 'All' : CATEGORY_LABELS[c]}
+                  {lbl}
                 </button>
-              )
-            )}
-          </div>
+              ))}
+            </div>
+          )}
 
-          <div className="border border-slate-200 rounded overflow-hidden">
+          <div className="border border-slate-200 rounded overflow-x-auto">
             <table className="w-full text-left border-collapse tabular-nums">
               <thead>
                 <tr className="bg-slate-50 border-b border-slate-200 text-slate-600">
-                  <th className="py-2 px-3">Model</th>
-                  <th className="py-2 px-3">Category</th>
-                  <th className="py-2 px-3">Type</th>
-                  <th className="py-2 px-3 text-right">Cool kW</th>
-                  <th className="py-2 px-3 text-right">Heat kW</th>
-                  <th className="py-2 px-3 text-right">HP</th>
-                  <th className="py-2 px-3">Description</th>
+                  <th className="py-2 px-2.5">Model</th>
+                  <th className="py-2 px-2.5">Category</th>
+                  <th className="py-2 px-2.5">Type / Discharge</th>
+                  <th className="py-2 px-2.5 text-right">Cool kW</th>
+                  <th className="py-2 px-2.5 text-right">Heat kW</th>
+                  <th className="py-2 px-2.5 text-right">HP</th>
+                  <th className="py-2 px-2.5">Liq / Gas (mm)</th>
+                  <th className="py-2 px-2.5">Range / Spec</th>
+                  <th className="py-2 px-2.5 text-right">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
                 {filtered.map((item) => (
-                  <tr key={item.modelNumber} className="hover:bg-slate-50">
-                    <td className="py-1.5 px-3 font-mono font-semibold text-slate-900">
+                  <tr
+                    key={item.modelNumber}
+                    className={`hover:bg-slate-50 ${
+                      editingOriginalModel === item.modelNumber ? 'bg-amber-50/70' : ''
+                    }`}
+                  >
+                    <td className="py-1.5 px-2.5 font-mono font-semibold text-slate-900">
                       {item.modelNumber}
                     </td>
-                    <td className="py-1.5 px-3">{CATEGORY_LABELS[item.category]}</td>
-                    <td className="py-1.5 px-3">{item.type}</td>
-                    <td className="py-1.5 px-3 text-right font-mono">{item.capacityKw.toFixed(1)}</td>
-                    <td className="py-1.5 px-3 text-right font-mono">{item.heatingCapacityKw.toFixed(1)}</td>
-                    <td className="py-1.5 px-3 text-right font-mono">{item.hp || '—'}</td>
-                    <td className="py-1.5 px-3 text-slate-600">{item.description}</td>
+                    <td className="py-1.5 px-2.5">{CATEGORY_LABELS[item.category]}</td>
+                    <td className="py-1.5 px-2.5">
+                      <div>{item.type}</div>
+                      {item.dischargeType && (
+                        <div className="text-[10px] text-slate-500">{item.dischargeType}</div>
+                      )}
+                    </td>
+                    <td className="py-1.5 px-2.5 text-right font-mono">
+                      {item.capacityKw.toFixed(1)}
+                    </td>
+                    <td className="py-1.5 px-2.5 text-right font-mono">
+                      {item.heatingCapacityKw.toFixed(1)}
+                    </td>
+                    <td className="py-1.5 px-2.5 text-right font-mono">{item.hp || '—'}</td>
+                    <td className="py-1.5 px-2.5 font-mono text-[11px] text-slate-700">
+                      {item.nominalPipeLiquidMm || item.nominalPipeGasMm
+                        ? `${item.nominalPipeLiquidMm ?? '—'} / ${item.nominalPipeGasMm ?? '—'}`
+                        : '—'}
+                    </td>
+                    <td className="py-1.5 px-2.5 text-[11px] text-slate-600">
+                      {item.category === 'REFRIGERANT_ACCESSORY' &&
+                      (item.supportedCapacityMinKw !== undefined ||
+                        item.supportedCapacityMaxKw !== undefined) ? (
+                        <span className="font-mono text-[#0052A5]">
+                          {item.supportedCapacityMinKw ?? 0}–{item.supportedCapacityMaxKw ?? '∞'} kW
+                        </span>
+                      ) : (
+                        <span>{item.description}</span>
+                      )}
+                    </td>
+                    <td className="py-1.5 px-2.5 text-right whitespace-nowrap">
+                      <button
+                        type="button"
+                        onClick={() => loadForEdit(item)}
+                        className="p-1 text-slate-600 hover:text-[#0052A5]"
+                        title="Edit Model"
+                      >
+                        <Pencil className="w-3.5 h-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => void onDeleteModel(item.modelNumber)}
+                        className="p-1 text-slate-500 hover:text-red-600 ml-1"
+                        title="Remove Model"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </td>
                   </tr>
                 ))}
+                {filtered.length === 0 && (
+                  <tr>
+                    <td colSpan={9} className="py-6 text-center text-slate-500">
+                      No models match this filter.
+                    </td>
+                  </tr>
+                )}
               </tbody>
             </table>
           </div>
         </div>
 
-        <div className="px-5 py-3 bg-slate-50 border-t border-slate-200 flex justify-end">
+        <div className="px-5 py-3 bg-slate-50 border-t border-slate-200 flex items-center justify-between text-xs">
+          <span className="text-slate-500">
+            Showing {filtered.length} of {catalog.length} models
+          </span>
           <button
             type="button"
             onClick={onClose}
-            className="px-4 py-1.5 bg-slate-900 text-white text-xs font-medium rounded"
+            className="px-4 py-1.5 bg-slate-900 text-white font-medium rounded"
           >
             Close
           </button>
@@ -2032,3 +2653,113 @@ export const BackupRestoreModal: React.FC<{
     </div>
   );
 };
+
+/* 10. User Manual Modal */
+export const UserManualModal: React.FC<{ onClose: () => void }> = ({ onClose }) => (
+  <div className="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4">
+    <div className="bg-white border border-slate-300 rounded-lg shadow-xl w-full max-w-4xl max-h-[90vh] flex flex-col overflow-hidden">
+      <div className="px-4 py-3 bg-[#0B2C52] text-white flex items-center justify-between">
+        <div className="flex items-center gap-2">
+          <BookOpen className="w-4 h-4 text-amber-300" />
+          <h3 className="text-sm font-semibold">
+            Blue Star VRF VS — Manual CAD Engineering User Manual
+          </h3>
+        </div>
+        <button type="button" onClick={onClose} className="text-white/80 hover:text-white">
+          <X className="w-4 h-4" />
+        </button>
+      </div>
+
+      <div className="p-5 overflow-y-auto space-y-4 text-xs text-slate-700 leading-relaxed">
+        <div className="p-3 bg-blue-50 border border-blue-200 rounded">
+          <div className="font-semibold text-[#0B2C52] mb-1">
+            Manual SLD CAD Workflow (No Automatic Layout Generation)
+          </div>
+          <p>
+            This application preserves the classic Blue Star VRF VS manual CAD workflow: the
+            engineer selects tools, places outdoor units, refnet joints, indoor units, and
+            controllers manually on the drawing canvas, draws refrigerant lines manually, and runs
+            <strong> Re-Calculate</strong> for real-time sizing, piping limits, diversity, and
+            Module 19 quantity verification.
+          </p>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+          <div className="border border-slate-200 rounded p-3 space-y-1.5">
+            <h4 className="font-bold text-[#0B2C52]">1. Project &amp; Design Conditions</h4>
+            <p>
+              Use <strong>File Menu → Project Settings</strong> (or click the Project Info bar) to
+              enter Customer, Site, Dealer, and BSL Engineer details, choose <strong>Top Discharge</strong> or{' '}
+              <strong>Side Discharge</strong> ODU configuration, and set indoor/outdoor DB/WB
+              temperatures. Use <strong>UOM</strong> to toggle °C/°F, kW/TR, kg/g, and m/mm.
+            </p>
+          </div>
+
+          <div className="border border-slate-200 rounded p-3 space-y-1.5">
+            <h4 className="font-bold text-[#0B2C52]">2. Placing ODUs, Refnets, IDUs &amp; Controllers</h4>
+            <p>
+              Click <strong>Change ODU</strong> on the dark-blue CAD bar to replace the active
+              system&apos;s outdoor unit or place a new ODU on canvas. Pick any Refnet, IDU (High
+              Wall, 4-Way Cassette, Ductable, AHU, etc.), or Controller tool, select the verified
+              model in the <strong>Model</strong> dropdown, set Floor &amp; Room, and click on the
+              white canvas to place.
+            </p>
+          </div>
+
+          <div className="border border-slate-200 rounded p-3 space-y-1.5">
+            <h4 className="font-bold text-[#0B2C52]">3. Drawing Refrigerant Lines (Manual Piping)</h4>
+            <p>
+              Select the <strong>Line</strong> tool, choose <strong>Ortho (H/V)</strong> or{' '}
+              <strong>Angled Line</strong>, click the upstream equipment (ODU or Refnet), add
+              optional intermediate corner vertices, and click the downstream Refnet or IDU to
+              complete the connection. Enter pipe length in metres (or enable calibrated scale in
+              Drawing Settings).
+            </p>
+          </div>
+
+          <div className="border border-slate-200 rounded p-3 space-y-1.5">
+            <h4 className="font-bold text-[#0B2C52]">4. CAD Editing, Multi-Select &amp; Alignment</h4>
+            <p>
+              Use <strong>Select</strong> to click or drag a marquee box around multiple symbols (or{' '}
+              <strong>Shift+Click</strong>). Drag any selected symbol to move the group together, or
+              use the Alignment Bar (Align Left/Center/Top/Middle, Distribute H/V). Keyboard
+              shortcuts: <strong>Ctrl+C / Ctrl+V</strong> (copy with unique Equipment ID),{' '}
+              <strong>Delete</strong>, <strong>Ctrl+Z / Ctrl+Y</strong>, <strong>Ctrl+S</strong>.
+            </p>
+          </div>
+
+          <div className="border border-slate-200 rounded p-3 space-y-1.5">
+            <h4 className="font-bold text-[#0B2C52]">5. Re-Calculate &amp; Module 19 Verification</h4>
+            <p>
+              Run <strong>Re-Calculate</strong> at any time to compute downstream kW loads,
+              recommend Refnet models, size copper liquid &amp; gas diameters (6.4 mm to 54.0 mm),
+              calculate additional refrigerant charge, verify piping limits (1000 m / 180 m / 90 m
+              etc.), and audit Schedule vs SLD vs Floor Layout counts.
+            </p>
+          </div>
+
+          <div className="border border-slate-200 rounded p-3 space-y-1.5">
+            <h4 className="font-bold text-[#0B2C52]">6. Equipment Library &amp; CAD/BOM Exports</h4>
+            <p>
+              Open <strong>Utilities → Equipment Library</strong> to edit specifications, delete
+              models, or import verified Excel (<code>.xlsx</code>) / CSV catalogs. Open{' '}
+              <strong>View Output</strong> or <strong>Export Hub</strong> to generate Head Page, SLD
+              Diagram, Procurement Lists, Piping Limits Report, PDF, layered CAD{' '}
+              <strong>DXF</strong>, SVG, PNG, Excel BOMs, and JSON project backups.
+            </p>
+          </div>
+        </div>
+      </div>
+
+        <div className="px-5 py-3 bg-slate-50 border-t border-slate-200 flex justify-end">
+          <button
+            type="button"
+            onClick={onClose}
+            className="px-4 py-1.5 bg-[#0052A5] text-white text-xs font-medium rounded"
+          >
+            Close Manual
+          </button>
+        </div>
+      </div>
+    </div>
+  );

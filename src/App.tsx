@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { onAuthStateChanged, type User } from 'firebase/auth';
 import {
+  BookOpen,
   ChevronDown,
   FileDown,
   FolderOpen,
@@ -28,6 +29,7 @@ import {
   type SavedProjectMeta,
   SymbolLibraryModal,
   UomSettingsModal,
+  UserManualModal,
 } from './components/Modals';
 import { VRF_CATALOG, findCatalogModel } from './data/catalog';
 import {
@@ -51,7 +53,7 @@ import {
   runProjectVerification,
 } from './utils/verificationEngine';
 
-const STORAGE_KEY = 'vrf_vs_module19_project_v2';
+const STORAGE_KEY = 'vrf_vs_manual_cad_v3';
 
 type ActiveTab = 'designer' | 'dashboard' | 'schedule' | 'capacity' | 'report';
 
@@ -80,14 +82,14 @@ export default function App() {
             ...parsed,
             pipes: Array.isArray(parsed.pipes) ? parsed.pipes : [],
             annotations: Array.isArray(parsed.annotations) ? parsed.annotations : [],
-            drawingSettings: parsed.drawingSettings || createVerifiedReferenceProject().drawingSettings,
+            drawingSettings: parsed.drawingSettings || createBlankProject().drawingSettings,
           };
         }
       }
     } catch {
-      // Fallback to verified reference project
+      // Fallback to clean blank manual CAD project
     }
-    return createVerifiedReferenceProject();
+    return createBlankProject();
   });
 
   // Undo / Redo history stacks
@@ -103,7 +105,7 @@ export default function App() {
   // Navigation & UI states
   const [activeTab, setActiveTab] = useState<ActiveTab>('designer');
   const [designerSubView, setDesignerSubView] = useState<'sld' | 'floor'>('sld');
-  const [selectedSystemId, setSelectedSystemId] = useState<string>('ALL');
+  const [selectedSystemId, setSelectedSystemId] = useState<string>('SYS-1');
   const [highlightedRecordId, setHighlightedRecordId] = useState<string | null>(null);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
@@ -117,6 +119,7 @@ export default function App() {
   const [showSymbolLibraryModal, setShowSymbolLibraryModal] = useState(false);
   const [showDrawingSettingsModal, setShowDrawingSettingsModal] = useState(false);
   const [showBackupModal, setShowBackupModal] = useState(false);
+  const [showUserManualModal, setShowUserManualModal] = useState(false);
   const [outputReportType, setOutputReportType] = useState<OutputReportType | null>(null);
 
   const menuContainerRef = useRef<HTMLDivElement>(null);
@@ -552,13 +555,124 @@ export default function App() {
             (p.fromEquipmentId === target.equipmentId || p.toEquipmentId === target.equipmentId)
           )
       );
+      let nextReqs = prev.requirements;
+      if (prev.id !== 'proj-verified-ref' && prev.id !== 'proj-audit-demo') {
+        let decremented = false;
+        nextReqs = prev.requirements
+          .map((r) => {
+            if (
+              !decremented &&
+              r.systemId === target.systemId &&
+              r.preferredModel === target.modelNumber &&
+              r.floor === target.floor &&
+              r.room === target.room
+            ) {
+              decremented = true;
+              return { ...r, requiredQty: r.requiredQty - 1 };
+            }
+            return r;
+          })
+          .filter((r) => r.requiredQty > 0);
+      }
       return recalculateProjectEngineering(
-        { ...prev, equipment: nextEq, pipes: nextPipes },
+        { ...prev, equipment: nextEq, pipes: nextPipes, requirements: nextReqs },
         target.systemId,
         catalog
       );
     });
     if (highlightedRecordId === recordId) {
+      setHighlightedRecordId(null);
+    }
+  };
+
+  const handleCopyMultipleEquipment = (recordIds: string[]) => {
+    if (recordIds.length === 0) return;
+    updateProject((prev) => {
+      const running = [...prev.equipment];
+      const clones: EquipmentItem[] = [];
+      let nextReqs = [...prev.requirements];
+
+      for (const id of recordIds) {
+        const source = running.find((e) => e.recordId === id);
+        if (!source) continue;
+        const prefix = source.equipmentId.split('-')[0] || 'EQ';
+        const newEqId = generateUniqueEquipmentId(prefix, running);
+        const clone: EquipmentItem = {
+          ...source,
+          recordId: `rec-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+          equipmentId: newEqId,
+          connected: source.category === 'OUTDOOR_UNIT',
+          parentId: undefined,
+          sldX: Math.min(1320, source.sldX + 40),
+          sldY: Math.min(720, source.sldY + 35),
+          floorX: Math.min(1150, source.floorX + 40),
+          floorY: Math.min(640, source.floorY + 35),
+        };
+        running.push(clone);
+        clones.push(clone);
+        nextReqs = nextReqs.map((r) =>
+          r.systemId === source.systemId &&
+          r.preferredModel === source.modelNumber &&
+          r.floor === source.floor &&
+          r.room === source.room
+            ? { ...r, requiredQty: r.requiredQty + 1 }
+            : r
+        );
+      }
+      if (clones.length > 0) {
+        setHighlightedRecordId(clones[0].recordId);
+        notify(`Copied ${clones.length} equipment item(s) with unique IDs.`);
+      }
+      return recalculateProjectEngineering(
+        { ...prev, equipment: running, requirements: nextReqs },
+        'ALL',
+        catalog
+      );
+    });
+  };
+
+  const handleDeleteMultipleEquipment = (recordIds: string[]) => {
+    if (recordIds.length === 0) return;
+    const idSet = new Set(recordIds);
+    updateProject((prev) => {
+      const targets = prev.equipment.filter((e) => idSet.has(e.recordId));
+      if (targets.length === 0) return prev;
+      const removedPairs = new Set(targets.map((t) => `${t.systemId}::${t.equipmentId}`));
+      const nextEq = prev.equipment.filter((e) => !idSet.has(e.recordId));
+      const nextPipes = prev.pipes.filter(
+        (p) =>
+          !removedPairs.has(`${p.systemId}::${p.fromEquipmentId}`) &&
+          !removedPairs.has(`${p.systemId}::${p.toEquipmentId}`)
+      );
+      let nextReqs = [...prev.requirements];
+      if (prev.id !== 'proj-verified-ref' && prev.id !== 'proj-audit-demo') {
+        for (const t of targets) {
+          let decremented = false;
+          nextReqs = nextReqs
+            .map((r) => {
+              if (
+                !decremented &&
+                r.systemId === t.systemId &&
+                r.preferredModel === t.modelNumber &&
+                r.floor === t.floor &&
+                r.room === t.room
+              ) {
+                decremented = true;
+                return { ...r, requiredQty: r.requiredQty - 1 };
+              }
+              return r;
+            })
+            .filter((r) => r.requiredQty > 0);
+        }
+      }
+      notify(`Deleted ${targets.length} selected equipment item(s).`);
+      return recalculateProjectEngineering(
+        { ...prev, equipment: nextEq, pipes: nextPipes, requirements: nextReqs },
+        'ALL',
+        catalog
+      );
+    });
+    if (highlightedRecordId && idSet.has(highlightedRecordId)) {
       setHighlightedRecordId(null);
     }
   };
@@ -726,6 +840,24 @@ export default function App() {
             : { ...e, floorX: x, floorY: y }
           : e
       ),
+    }));
+  };
+
+  const handleBatchUpdatePositions = (
+    updates: { recordId: string; x: number; y: number }[],
+    view: 'sld' | 'floor'
+  ) => {
+    if (updates.length === 0) return;
+    const map = new Map(updates.map((u) => [u.recordId, u]));
+    setProject((prev) => ({
+      ...prev,
+      equipment: prev.equipment.map((e) => {
+        const u = map.get(e.recordId);
+        if (!u) return e;
+        return view === 'sld'
+          ? { ...e, sldX: u.x, sldY: u.y }
+          : { ...e, floorX: u.x, floorY: u.y };
+      }),
     }));
   };
 
@@ -1497,6 +1629,19 @@ export default function App() {
               )}
             </div>
 
+            {/* USER MANUAL */}
+            <button
+              type="button"
+              onClick={() => {
+                setShowUserManualModal(true);
+                setOpenMenu(null);
+              }}
+              className="px-2.5 py-1.5 rounded border border-slate-200 hover:bg-slate-50 text-slate-800 font-medium inline-flex items-center gap-1 whitespace-nowrap"
+            >
+              <BookOpen className="w-3.5 h-3.5 text-[#0052A5]" />
+              User Manual
+            </button>
+
             {/* Active System Selector + Mode + Quick Save */}
             <select
               value={selectedSystemId}
@@ -1614,11 +1759,17 @@ export default function App() {
             initialSubView={designerSubView}
             highlightedRecordId={highlightedRecordId}
             onSelectHighlight={setHighlightedRecordId}
+            onSelectSystem={setSelectedSystemId}
+            onNewSystem={handleNewSystem}
+            onOpenProjectSettings={() => setShowDetailsModal(true)}
             onPlaceEquipmentAt={handlePlaceEquipmentAt}
             onUpdateEquipment={handleUpdateEquipment}
             onCopyEquipment={handleCopyEquipment}
+            onCopyMultipleEquipment={handleCopyMultipleEquipment}
             onMoveEquipmentSystem={handleMoveEquipmentSystem}
             onDeleteEquipment={handleDeleteEquipment}
+            onDeleteMultipleEquipment={handleDeleteMultipleEquipment}
+            onChangeSystemOduModel={handleChangeSystemOduModel}
             onAddPipe={handleAddPipe}
             onUpdatePipe={handleUpdatePipe}
             onDeletePipe={handleDeletePipe}
@@ -1626,6 +1777,7 @@ export default function App() {
             onDeleteAnnotation={handleDeleteAnnotation}
             onToggleDrawingPresence={handleToggleDrawingPresence}
             onUpdatePosition={handleUpdatePosition}
+            onBatchUpdatePositions={handleBatchUpdatePositions}
             onFixDuplicateId={handleFixDuplicateId}
             onUndo={handleUndo}
             onRedo={handleRedo}
@@ -1853,7 +2005,36 @@ export default function App() {
                 return;
               }
             }
-            notify(`Added ${item.modelNumber} to Equipment Library.`);
+            notify(`Saved ${item.modelNumber} to Equipment Library.`);
+          }}
+          onDeleteModel={async (modelNumber) => {
+            setCatalog((prev) => prev.filter((c) => c.modelNumber !== modelNumber));
+            if (auth.currentUser) {
+              await authFetch(`/api/catalog/${encodeURIComponent(modelNumber)}`, {
+                method: 'DELETE',
+              }).catch(() => {});
+            }
+            notify(`Removed ${modelNumber} from Equipment Library.`);
+          }}
+          onImportModels={async (items) => {
+            setCatalog((prev) => {
+              const map = new Map(prev.map((c) => [c.modelNumber, c]));
+              for (const it of items) map.set(it.modelNumber, it);
+              return Array.from(map.values());
+            });
+            if (auth.currentUser) {
+              const res = await authFetch('/api/catalog/import', {
+                method: 'POST',
+                body: JSON.stringify({ items }),
+              });
+              if (res.ok) {
+                const data = (await res.json()) as { items?: CatalogItem[] };
+                if (Array.isArray(data.items) && data.items.length > 0) {
+                  setCatalog(data.items);
+                }
+              }
+            }
+            notify(`Imported ${items.length} verified equipment model(s).`);
           }}
           onClose={() => setShowEquipmentLibraryModal(false)}
         />
@@ -1888,6 +2069,10 @@ export default function App() {
           onRecordExport={handleRecordExport}
           onClose={() => setShowBackupModal(false)}
         />
+      )}
+
+      {showUserManualModal && (
+        <UserManualModal onClose={() => setShowUserManualModal(false)} />
       )}
 
       {toastMessage && (
