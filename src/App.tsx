@@ -5,11 +5,14 @@ import {
   ChevronDown,
   FileDown,
   FolderOpen,
+  Layers,
   LogIn,
   LogOut,
+  Package,
+  Printer,
   RefreshCw,
   Save,
-  Sliders,
+  Settings,
   Wrench,
 } from 'lucide-react';
 import { AccuracyDashboard } from './components/AccuracyDashboard';
@@ -20,18 +23,25 @@ import { EquipmentScheduleTable } from './components/EquipmentScheduleTable';
 import {
   BackupRestoreModal,
   CloudProjectsModal,
+  DischargeSelectionModal,
   DrawingExportSettingsModal,
   EquipmentLibraryModal,
   FinalQuantitySummaryModal,
+  NewProjectWizardModal,
   OutputReportModal,
   type OutputReportType,
+  PrintDrawingModal,
   ProjectDetailsModal,
   type SavedProjectMeta,
   SymbolLibraryModal,
   UomSettingsModal,
   UserManualModal,
 } from './components/Modals';
-import { VRF_CATALOG, findCatalogModel } from './data/catalog';
+import {
+  VRF_CATALOG,
+  findCatalogModel,
+  isCatalogItemCompatibleWithDischarge,
+} from './data/catalog';
 import {
   createAuditSampleProject,
   createBlankProject,
@@ -45,6 +55,7 @@ import {
   EquipmentItem,
   EquipmentScheduleRow,
   PipingActuals,
+  ProjectDetails,
   RefrigerantPipe,
   VrfProject,
 } from './types/vrf';
@@ -110,9 +121,14 @@ export default function App() {
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
   // Menus & Modals
-  const [openMenu, setOpenMenu] = useState<'file' | 'recalc' | 'output' | 'utilities' | null>(null);
+  const [openMenu, setOpenMenu] = useState<
+    'file' | 'project' | 'drawing' | 'products' | 'settings' | 'utilities' | 'output' | null
+  >(null);
   const [showUomModal, setShowUomModal] = useState(false);
   const [showDetailsModal, setShowDetailsModal] = useState(false);
+  const [showNewProjectWizard, setShowNewProjectWizard] = useState(false);
+  const [showDischargeModal, setShowDischargeModal] = useState(false);
+  const [showPrintModal, setShowPrintModal] = useState(false);
   const [showFinalExportModal, setShowFinalExportModal] = useState(false);
   const [showOpenProjectsModal, setShowOpenProjectsModal] = useState(false);
   const [showEquipmentLibraryModal, setShowEquipmentLibraryModal] = useState(false);
@@ -315,7 +331,7 @@ export default function App() {
     [notify, project.id]
   );
 
-  // Place or Add Equipment on CAD Canvas or Inventory
+  // Place or Add Equipment on CAD Canvas or Inventory (with TR, Location & Meters)
   const handlePlaceEquipmentAt = (
     modelNumber: string,
     typeName: string,
@@ -324,7 +340,14 @@ export default function App() {
     room: string,
     x: number,
     y: number,
-    view: 'sld' | 'floor'
+    view: 'sld' | 'floor',
+    options?: {
+      capacityKwOverride?: number;
+      roomNumber?: string;
+      pipeLengthM?: number;
+      elevationM?: number;
+      connectFromEquipmentId?: string;
+    }
   ) => {
     const cat =
       findCatalogModel(modelNumber, catalog) ||
@@ -341,8 +364,27 @@ export default function App() {
         ? 'OTH'
         : 'IDU';
 
+    const effectiveCapacityKw =
+      options?.capacityKwOverride !== undefined && Number.isFinite(options.capacityKwOverride)
+        ? Number(options.capacityKwOverride.toFixed(2))
+        : cat.capacityKw;
+    const effectivePipeLengthM =
+      options?.pipeLengthM !== undefined && Number.isFinite(options.pipeLengthM)
+        ? Math.max(0, Number(options.pipeLengthM))
+        : undefined;
+    const effectiveElevationM =
+      options?.elevationM !== undefined && Number.isFinite(options.elevationM)
+        ? Number(options.elevationM)
+        : 0;
+
     updateProject((prev) => {
       const newEqId = generateUniqueEquipmentId(prefix, prev.equipment);
+      const upstreamExists =
+        options?.connectFromEquipmentId &&
+        prev.equipment.some(
+          (eq) => eq.systemId === systemId && eq.equipmentId === options.connectFromEquipmentId
+        );
+
       const newItem: EquipmentItem = {
         recordId: `rec-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
         equipmentId: newEqId,
@@ -350,21 +392,25 @@ export default function App() {
         type: cat.type,
         modelNumber: cat.modelNumber,
         manufacturer: cat.manufacturer,
-        capacityKw: cat.capacityKw,
+        capacityKw: effectiveCapacityKw,
         heatingCapacityKw: cat.heatingCapacityKw,
         hp: cat.hp,
         floor: floor.trim() || 'Floor 1',
         room: room.trim() || 'Zone A',
+        roomNumber: options?.roomNumber?.trim() || undefined,
         systemId,
         rotationDeg: 0,
         inDesign: true,
-        inSld: view === 'sld' ? true : true,
-        inFloorLayout: view === 'floor' ? true : true,
-        connected: cat.category === 'OUTDOOR_UNIT',
+        inSld: true,
+        inFloorLayout: true,
+        connected: cat.category === 'OUTDOOR_UNIT' || Boolean(upstreamExists),
+        parentId: upstreamExists ? options?.connectFromEquipmentId : undefined,
         sldX: view === 'sld' ? x : Math.max(80, x),
         sldY: view === 'sld' ? y : Math.max(80, y),
         floorX: view === 'floor' ? x : Math.max(80, x),
         floorY: view === 'floor' ? y : Math.max(80, y),
+        pipeLengthM: effectivePipeLengthM,
+        elevationM: effectiveElevationM,
       };
 
       setHighlightedRecordId(newItem.recordId);
@@ -389,7 +435,7 @@ export default function App() {
                 category: cat.category,
                 type: cat.type,
                 preferredModel: cat.modelNumber,
-                requiredCapacityKw: cat.capacityKw,
+                requiredCapacityKw: effectiveCapacityKw,
                 floor: newItem.floor,
                 room: newItem.room,
                 systemId,
@@ -397,15 +443,40 @@ export default function App() {
               },
             ];
 
+      let nextPipes = prev.pipes;
+      if (upstreamExists && options?.connectFromEquipmentId) {
+        const pipeLen = effectivePipeLengthM !== undefined && effectivePipeLengthM > 0 ? effectivePipeLengthM : 12.0;
+        nextPipes = [
+          ...prev.pipes,
+          {
+            pipeId: `PIPE-${String(prev.pipes.length + 1).padStart(3, '0')}`,
+            systemId,
+            pipeType: cat.category === 'OUTDOOR_UNIT' ? 'Oil Equalising' : 'Liquid',
+            fromEquipmentId: options.connectFromEquipmentId,
+            toEquipmentId: newEqId,
+            diameterMm: cat.nominalPipeLiquidMm ?? (effectiveCapacityKw <= 5.6 ? 6.4 : 9.5),
+            gasDiameterMm: cat.nominalPipeGasMm ?? (effectiveCapacityKw <= 5.6 ? 12.7 : 15.9),
+            lengthM: pipeLen,
+            lengthSource: 'manual',
+            elevationM: effectiveElevationM,
+            insulationSpec: '19mm Nitrile Rubber',
+            waypoints: [],
+          },
+        ];
+      }
+
       const nextProj: VrfProject = {
         ...prev,
         equipment: [...prev.equipment, newItem],
+        pipes: nextPipes,
         requirements: nextReqs,
       };
       return recalculateProjectEngineering(nextProj, systemId, catalog);
     });
 
-    notify(`Placed ${cat.modelNumber} (${cat.type}) on drawing.`);
+    const trDisp = effectiveCapacityKw > 0 ? ` · ${(effectiveCapacityKw / 3.517).toFixed(2)} TR` : '';
+    const mDisp = effectivePipeLengthM !== undefined ? ` · ${effectivePipeLengthM}m` : '';
+    notify(`Placed ${cat.modelNumber}${trDisp} at ${floor.trim() || 'Floor 1'} / ${room.trim() || 'Zone A'}${mDisp}.`);
   };
 
   const handleUpdateEquipment = (recordId: string, patch: Partial<EquipmentItem>) => {
@@ -1230,26 +1301,146 @@ export default function App() {
     notify(label);
   };
 
+  const handleCreateProjectFromWizard = (details: ProjectDetails) => {
+    const blank = createBlankProject();
+    const nextProject: VrfProject = {
+      ...blank,
+      details,
+      systems: blank.systems.map((s) => ({
+        ...s,
+        dischargeType: details.dischargeType,
+        systemMode: details.designCondition.systemType,
+      })),
+    };
+    setProject(nextProject);
+    setSelectedSystemId('SYS-1');
+    setHighlightedRecordId(null);
+    setPastHistory([]);
+    setFutureHistory([]);
+    setDesignerSubView('sld');
+    setActiveTab('designer');
+    notify(`Created "${details.projectName}" (${details.dischargeType}).`);
+  };
+
+  const handleSwitchDischargeType = (nextDischarge: 'Top Discharge' | 'Side Discharge') => {
+    updateProject((prev) => {
+      const compatibleOdus = catalog.filter(
+        (c) =>
+          c.category === 'OUTDOOR_UNIT' &&
+          isCatalogItemCompatibleWithDischarge(c, nextDischarge)
+      );
+
+      const nextEq = prev.equipment.map((eq) => {
+        if (eq.category !== 'OUTDOOR_UNIT') return eq;
+        const currentCat = findCatalogModel(eq.modelNumber, catalog);
+        if (
+          currentCat &&
+          isCatalogItemCompatibleWithDischarge(currentCat, nextDischarge)
+        ) {
+          return eq;
+        }
+        if (compatibleOdus.length === 0) return eq;
+        const targetHp = eq.hp || 10;
+        const bestMatch = [...compatibleOdus].sort(
+          (a, b) => Math.abs((a.hp || 10) - targetHp) - Math.abs((b.hp || 10) - targetHp)
+        )[0];
+        return {
+          ...eq,
+          type: bestMatch.type,
+          modelNumber: bestMatch.modelNumber,
+          capacityKw: bestMatch.capacityKw,
+          heatingCapacityKw: bestMatch.heatingCapacityKw,
+          hp: bestMatch.hp,
+        };
+      });
+
+      return recalculateProjectEngineering(
+        {
+          ...prev,
+          details: { ...prev.details, dischargeType: nextDischarge },
+          systems: prev.systems.map((s) => ({ ...s, dischargeType: nextDischarge })),
+          equipment: nextEq,
+        },
+        'ALL',
+        catalog
+      );
+    });
+    notify(`Switched Outdoor Unit configuration to ${nextDischarge}.`);
+  };
+
+  const handleAutoArrangeLayout = () => {
+    updateProject((prev) => {
+      const targetSysIds =
+        selectedSystemId === 'ALL'
+          ? prev.systems.map((s) => s.id)
+          : [selectedSystemId];
+      const posUpdates = new Map<string, { x: number; y: number }>();
+      let sysOffsetY = 60;
+
+      for (const sysId of targetSysIds) {
+        const sysItems = prev.equipment.filter(
+          (e) => e.systemId === sysId && e.inSld
+        );
+        const odus = sysItems.filter((e) => e.category === 'OUTDOOR_UNIT');
+        const refs = sysItems.filter((e) => e.category === 'REFRIGERANT_ACCESSORY');
+        const idus = sysItems.filter(
+          (e) => e.category !== 'OUTDOOR_UNIT' && e.category !== 'REFRIGERANT_ACCESSORY'
+        );
+
+        odus.forEach((eq, idx) => {
+          posUpdates.set(eq.recordId, { x: 60, y: sysOffsetY + idx * 90 });
+        });
+        refs.forEach((eq, idx) => {
+          posUpdates.set(eq.recordId, { x: 300 + (idx % 2) * 160, y: sysOffsetY + idx * 75 });
+        });
+        idus.forEach((eq, idx) => {
+          const col = Math.floor(idx / 5);
+          const row = idx % 5;
+          posUpdates.set(eq.recordId, {
+            x: 640 + col * 170,
+            y: sysOffsetY + row * 92,
+          });
+        });
+        const maxRows = Math.max(odus.length, refs.length, Math.min(5, idus.length), 1);
+        sysOffsetY += maxRows * 95 + 40;
+      }
+
+      return {
+        ...prev,
+        equipment: prev.equipment.map((e) => {
+          const nextPos = posUpdates.get(e.recordId);
+          return nextPos ? { ...e, sldX: nextPos.x, sldY: nextPos.y } : e;
+        }),
+      };
+    });
+    notify('Tidied existing SLD nodes without changing equipment quantities.');
+  };
+
   const activeSystemObj =
     project.systems.find((s) => s.id === selectedSystemId) || null;
 
   return (
     <div className="min-h-screen bg-[#F8FAFC] text-slate-900 flex flex-col">
-      {/* Top Bar */}
+      {/* Top Title Bar (Matching VRF VS ver 1.2 Desktop Header) */}
       <header className="bg-white border-b border-slate-200 sticky top-0 z-30">
-        <div className="max-w-[1520px] mx-auto px-5 h-13 flex items-center justify-between gap-6">
-          <div className="flex items-center gap-3 shrink-0">
+        <div className="max-w-[1520px] mx-auto px-4 h-11 flex items-center justify-between gap-4">
+          <div className="flex items-center gap-2.5 shrink-0 min-w-0">
             <a
               href="#top"
               onClick={(e) => {
                 e.preventDefault();
                 setActiveTab('designer');
               }}
-              className="text-base font-bold tracking-tight text-[#0B2C52] whitespace-nowrap"
+              className="text-sm font-bold tracking-tight text-[#0B2C52] whitespace-nowrap"
             >
-              BLUE STAR <span className="text-[#0052A5]">VRF VS</span>
+              BLUE STAR <span className="text-[#0052A5]">VRF VS ver {project.version}</span>
             </a>
-            <span className="hidden lg:inline text-xs text-slate-400">v{project.version}</span>
+            <span className="hidden xl:inline text-xs text-slate-600 truncate max-w-[320px]">
+              : Project Name: <strong className="text-slate-900">{project.details.projectName || '—'}</strong> — System No:{' '}
+              <strong className="text-slate-900">
+                {activeSystemObj ? activeSystemObj.systemNumber : `All (${project.systems.length})`}
+              </strong>
+            </span>
           </div>
 
           <nav className="hidden md:flex items-center gap-5 text-xs font-medium text-slate-600">
@@ -1311,7 +1502,7 @@ export default function App() {
         </div>
       </header>
 
-      {/* Desktop Engineering Menu Bar (File Menu | Re-Calculate | View Output | UOM Setting | Utilities) */}
+      {/* Desktop Engineering Menu Bar (File | Project | Drawing | Products | Settings | Utilities | View Output | User Manual) */}
       <div ref={menuContainerRef} className="bg-white border-b border-slate-200">
         <div className="max-w-[1520px] mx-auto px-5 py-1.5 flex flex-wrap items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-1.5 text-xs">
@@ -1323,11 +1514,21 @@ export default function App() {
                 className="px-2.5 py-1.5 rounded border border-slate-200 hover:bg-slate-50 text-slate-800 font-medium inline-flex items-center gap-1 whitespace-nowrap"
               >
                 <FolderOpen className="w-3.5 h-3.5 text-[#0B2C52]" />
-                File Menu
+                File
                 <ChevronDown className="w-3 h-3 text-slate-400" />
               </button>
               {openMenu === 'file' && (
                 <div className="absolute left-0 mt-1 w-64 bg-white border border-slate-200 rounded-md shadow-lg py-1 z-40">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowNewProjectWizard(true);
+                      setOpenMenu(null);
+                    }}
+                    className="w-full text-left px-3 py-1.5 hover:bg-blue-50 text-[#0B2C52] font-semibold"
+                  >
+                    New Project Wizard...
+                  </button>
                   <button
                     type="button"
                     onClick={() => {
@@ -1338,11 +1539,11 @@ export default function App() {
                       setFutureHistory([]);
                       setOpenMenu(null);
                       setActiveTab('designer');
-                      notify('Created new blank VRF project.');
+                      notify('Created blank manual VRF project.');
                     }}
-                    className="w-full text-left px-3 py-1.5 hover:bg-slate-50 text-slate-800 font-medium"
+                    className="w-full text-left px-3 py-1.5 hover:bg-slate-50 text-slate-800"
                   >
-                    New Project
+                    Quick Blank Project
                   </button>
                   <button
                     type="button"
@@ -1410,6 +1611,17 @@ export default function App() {
                   <button
                     type="button"
                     onClick={() => {
+                      setShowPrintModal(true);
+                      setOpenMenu(null);
+                    }}
+                    className="w-full text-left px-3 py-1.5 hover:bg-slate-50 text-slate-800 flex items-center justify-between"
+                  >
+                    <span>Print Drawing...</span>
+                    <Printer className="w-3.5 h-3.5 text-[#0052A5]" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
                       setProject(createBlankProject());
                       setSelectedSystemId('SYS-1');
                       setHighlightedRecordId(null);
@@ -1447,19 +1659,119 @@ export default function App() {
               )}
             </div>
 
-            {/* RE-CALCULATE MENU */}
+            {/* PROJECT MENU */}
             <div className="relative">
               <button
                 type="button"
-                onClick={() => setOpenMenu(openMenu === 'recalc' ? null : 'recalc')}
+                onClick={() => setOpenMenu(openMenu === 'project' ? null : 'project')}
                 className="px-2.5 py-1.5 rounded border border-slate-200 hover:bg-slate-50 text-slate-800 font-medium inline-flex items-center gap-1 whitespace-nowrap"
               >
-                <RefreshCw className="w-3.5 h-3.5 text-[#0052A5]" />
-                Re-Calculate
+                Project
                 <ChevronDown className="w-3 h-3 text-slate-400" />
               </button>
-              {openMenu === 'recalc' && (
+              {openMenu === 'project' && (
                 <div className="absolute left-0 mt-1 w-64 bg-white border border-slate-200 rounded-md shadow-lg py-1 z-40">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowDetailsModal(true);
+                      setOpenMenu(null);
+                    }}
+                    className="w-full text-left px-3 py-1.5 hover:bg-slate-50 text-slate-800"
+                  >
+                    Customer &amp; Project Details...
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowDischargeModal(true);
+                      setOpenMenu(null);
+                    }}
+                    className="w-full text-left px-3 py-1.5 hover:bg-blue-50 text-[#0B2C52] font-semibold"
+                  >
+                    Outdoor Unit Selection (Top / Side)...
+                  </button>
+                  <div className="my-1 border-t border-slate-100" />
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setActiveTab('dashboard');
+                      setOpenMenu(null);
+                    }}
+                    className="w-full text-left px-3 py-1.5 hover:bg-slate-50 text-slate-800"
+                  >
+                    Accuracy Verification Dashboard
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setActiveTab('capacity');
+                      setOpenMenu(null);
+                    }}
+                    className="w-full text-left px-3 py-1.5 hover:bg-slate-50 text-slate-800"
+                  >
+                    Capacity &amp; Piping Analysis
+                  </button>
+                </div>
+              )}
+            </div>
+
+            {/* DRAWING MENU */}
+            <div className="relative">
+              <button
+                type="button"
+                onClick={() => setOpenMenu(openMenu === 'drawing' ? null : 'drawing')}
+                className="px-2.5 py-1.5 rounded border border-slate-200 hover:bg-slate-50 text-slate-800 font-medium inline-flex items-center gap-1 whitespace-nowrap"
+              >
+                <Layers className="w-3.5 h-3.5 text-[#0052A5]" />
+                Drawing
+                <ChevronDown className="w-3 h-3 text-slate-400" />
+              </button>
+              {openMenu === 'drawing' && (
+                <div className="absolute left-0 mt-1 w-64 bg-white border border-slate-200 rounded-md shadow-lg py-1 z-40">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setDesignerSubView('sld');
+                      setActiveTab('designer');
+                      setOpenMenu(null);
+                    }}
+                    className="w-full text-left px-3 py-1.5 hover:bg-slate-50 text-slate-800"
+                  >
+                    Refrigerant SLD Diagram
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setDesignerSubView('floor');
+                      setActiveTab('designer');
+                      setOpenMenu(null);
+                    }}
+                    className="w-full text-left px-3 py-1.5 hover:bg-slate-50 text-slate-800"
+                  >
+                    Floor Plan Layout
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      handleAutoArrangeLayout();
+                      setOpenMenu(null);
+                    }}
+                    className="w-full text-left px-3 py-1.5 hover:bg-slate-50 text-slate-800"
+                  >
+                    Auto-Tidy SLD Node Layout
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowPrintModal(true);
+                      setOpenMenu(null);
+                    }}
+                    className="w-full text-left px-3 py-1.5 hover:bg-slate-50 text-slate-800"
+                  >
+                    Print Engineering Drawing...
+                  </button>
+                  <div className="my-1 border-t border-slate-100" />
                   <button
                     type="button"
                     onClick={() =>
@@ -1467,7 +1779,7 @@ export default function App() {
                     }
                     className="w-full text-left px-3 py-1.5 hover:bg-slate-50 text-slate-800"
                   >
-                    Recalculate Current System
+                    Re-Calculate Current System
                   </button>
                   <button
                     type="button"
@@ -1476,20 +1788,7 @@ export default function App() {
                     }
                     className="w-full text-left px-3 py-1.5 hover:bg-slate-50 text-slate-800 font-medium"
                   >
-                    Recalculate All Systems
-                  </button>
-                  <div className="my-1 border-t border-slate-100" />
-                  <button
-                    type="button"
-                    onClick={() =>
-                      handleRecalculate(
-                        'all',
-                        `Updated Equipment Quantities: ${summary.totalIndoorUnits} IDUs, ${summary.totalOutdoorUnits} ODUs, ${summary.totalBranchJoints} Refnets.`
-                      )
-                    }
-                    className="w-full text-left px-3 py-1.5 hover:bg-slate-50 text-slate-800"
-                  >
-                    Update Equipment Quantities
+                    Re-Calculate All Systems
                   </button>
                   <button
                     type="button"
@@ -1498,16 +1797,101 @@ export default function App() {
                     }
                     className="w-full text-left px-3 py-1.5 hover:bg-slate-50 text-slate-800"
                   >
-                    Update Refrigerant Pipe Sizes
+                    Update Pipe Sizes &amp; Quantities
+                  </button>
+                </div>
+              )}
+            </div>
+
+            {/* PRODUCTS MENU */}
+            <div className="relative">
+              <button
+                type="button"
+                onClick={() => setOpenMenu(openMenu === 'products' ? null : 'products')}
+                className="px-2.5 py-1.5 rounded border border-slate-200 hover:bg-slate-50 text-slate-800 font-medium inline-flex items-center gap-1 whitespace-nowrap"
+              >
+                <Package className="w-3.5 h-3.5 text-[#0052A5]" />
+                Products
+                <ChevronDown className="w-3 h-3 text-slate-400" />
+              </button>
+              {openMenu === 'products' && (
+                <div className="absolute left-0 mt-1 w-64 bg-white border border-slate-200 rounded-md shadow-lg py-1 z-40">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowEquipmentLibraryModal(true);
+                      setOpenMenu(null);
+                    }}
+                    className="w-full text-left px-3 py-1.5 hover:bg-blue-50 text-[#0B2C52] font-semibold"
+                  >
+                    Product Database &amp; Images...
                   </button>
                   <button
                     type="button"
-                    onClick={() =>
-                      handleRecalculate('all', 'Updated Equipment & Copper Pipe Procurement Lists.')
-                    }
+                    onClick={() => {
+                      setShowDischargeModal(true);
+                      setOpenMenu(null);
+                    }}
                     className="w-full text-left px-3 py-1.5 hover:bg-slate-50 text-slate-800"
                   >
-                    Update Procurement Lists
+                    Top / Side Discharge Selection...
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowSymbolLibraryModal(true);
+                      setOpenMenu(null);
+                    }}
+                    className="w-full text-left px-3 py-1.5 hover:bg-slate-50 text-slate-800"
+                  >
+                    CAD Symbol Library...
+                  </button>
+                </div>
+              )}
+            </div>
+
+            {/* SETTINGS MENU */}
+            <div className="relative">
+              <button
+                type="button"
+                onClick={() => setOpenMenu(openMenu === 'settings' ? null : 'settings')}
+                className="px-2.5 py-1.5 rounded border border-slate-200 hover:bg-slate-50 text-slate-800 font-medium inline-flex items-center gap-1 whitespace-nowrap"
+              >
+                <Settings className="w-3.5 h-3.5 text-slate-600" />
+                Settings
+                <ChevronDown className="w-3 h-3 text-slate-400" />
+              </button>
+              {openMenu === 'settings' && (
+                <div className="absolute left-0 mt-1 w-56 bg-white border border-slate-200 rounded-md shadow-lg py-1 z-40">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowUomModal(true);
+                      setOpenMenu(null);
+                    }}
+                    className="w-full text-left px-3 py-1.5 hover:bg-slate-50 text-slate-800"
+                  >
+                    UOM Setting (°C/°F, kW/TR, kg/g)...
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowDrawingSettingsModal(true);
+                      setOpenMenu(null);
+                    }}
+                    className="w-full text-left px-3 py-1.5 hover:bg-slate-50 text-slate-800"
+                  >
+                    Drawing &amp; Sheet Settings...
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowDetailsModal(true);
+                      setOpenMenu(null);
+                    }}
+                    className="w-full text-left px-3 py-1.5 hover:bg-slate-50 text-slate-800"
+                  >
+                    Ambient &amp; Design Conditions...
                   </button>
                 </div>
               )}
@@ -1551,16 +1935,6 @@ export default function App() {
                 </div>
               )}
             </div>
-
-            {/* UOM SETTING */}
-            <button
-              type="button"
-              onClick={() => setShowUomModal(true)}
-              className="px-2.5 py-1.5 rounded border border-slate-200 hover:bg-slate-50 text-slate-800 font-medium inline-flex items-center gap-1 whitespace-nowrap"
-            >
-              <Sliders className="w-3.5 h-3.5 text-slate-600" />
-              UOM ({project.uom.capacity} · °{project.uom.temp} · {project.uom.pipeLength})
-            </button>
 
             {/* UTILITIES MENU */}
             <div className="relative">
@@ -1613,16 +1987,6 @@ export default function App() {
                     }}
                     className="w-full text-left px-3 py-1.5 hover:bg-slate-50 text-slate-800"
                   >
-                    Drawing Settings
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setShowDrawingSettingsModal(true);
-                      setOpenMenu(null);
-                    }}
-                    className="w-full text-left px-3 py-1.5 hover:bg-slate-50 text-slate-800"
-                  >
                     Export Settings (Sheet / Wastage)
                   </button>
                 </div>
@@ -1640,6 +2004,16 @@ export default function App() {
             >
               <BookOpen className="w-3.5 h-3.5 text-[#0052A5]" />
               User Manual
+            </button>
+
+            <button
+              type="button"
+              onClick={() => handleRecalculate('all', 'Recalculated all VRF systems across project.')}
+              className="px-2.5 py-1.5 rounded border border-slate-200 hover:bg-slate-50 text-slate-800 font-medium inline-flex items-center gap-1 whitespace-nowrap"
+              title="Recalculate Pipe Sizes, Quantities & Verification Gates"
+            >
+              <RefreshCw className="w-3.5 h-3.5 text-[#0052A5]" />
+              Re-Calculate
             </button>
 
             {/* Active System Selector + Mode + Quick Save */}
@@ -1762,6 +2136,9 @@ export default function App() {
             onSelectSystem={setSelectedSystemId}
             onNewSystem={handleNewSystem}
             onOpenProjectSettings={() => setShowDetailsModal(true)}
+            onOpenDischargeSelection={() => setShowDischargeModal(true)}
+            onPrintDrawing={() => setShowPrintModal(true)}
+            onAutoArrangeLayout={handleAutoArrangeLayout}
             onPlaceEquipmentAt={handlePlaceEquipmentAt}
             onUpdateEquipment={handleUpdateEquipment}
             onCopyEquipment={handleCopyEquipment}
@@ -2073,6 +2450,62 @@ export default function App() {
 
       {showUserManualModal && (
         <UserManualModal onClose={() => setShowUserManualModal(false)} />
+      )}
+
+      {showNewProjectWizard && (
+        <NewProjectWizardModal
+          initialDetails={project.details}
+          catalog={catalog}
+          onCreateProject={handleCreateProjectFromWizard}
+          onClose={() => setShowNewProjectWizard(false)}
+        />
+      )}
+
+      {showDischargeModal && (
+        <DischargeSelectionModal
+          currentDischarge={project.details.dischargeType}
+          catalog={catalog}
+          onSelect={handleSwitchDischargeType}
+          onClose={() => setShowDischargeModal(false)}
+        />
+      )}
+
+      {showPrintModal && (
+        <PrintDrawingModal
+          project={project}
+          summary={summary}
+          selectedSystemId={selectedSystemId}
+          onRecordExport={handleRecordExport}
+          onClose={() => setShowPrintModal(false)}
+        />
+      )}
+
+      {showNewProjectWizard && (
+        <NewProjectWizardModal
+          initialDetails={project.details}
+          catalog={catalog}
+          onCreateProject={handleCreateProjectFromWizard}
+          onClose={() => setShowNewProjectWizard(false)}
+        />
+      )}
+
+      {showDischargeModal && (
+        <DischargeSelectionModal
+          currentDischarge={project.details.dischargeType}
+          catalog={catalog}
+          onSelect={handleSwitchDischargeType}
+          onClose={() => setShowDischargeModal(false)}
+        />
+      )}
+
+      {showPrintModal && (
+        <PrintDrawingModal
+          project={project}
+          summary={summary}
+          selectedSystemId={selectedSystemId}
+          onRecordExport={handleRecordExport}
+          onClose={() => setShowPrintModal(false)}
+        />
       )}
 
       {toastMessage && (

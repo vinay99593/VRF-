@@ -34,6 +34,19 @@ export async function getOrCreateUser(uid: string, email: string, displayName = 
   }
 }
 
+function sanitizeImageUrl(raw: unknown): string {
+  const val = typeof raw === 'string' ? raw.trim() : '';
+  if (!val) return '';
+  if (val.length > 500_000) return '';
+  if (/^data:image\/(?:png|jpeg|jpg|webp|gif);base64,[A-Za-z0-9+/=]+$/i.test(val)) {
+    return val;
+  }
+  if (/^https:\/\/[^\s"'<>]+$/i.test(val)) {
+    return val;
+  }
+  return '';
+}
+
 export async function getCatalogFromDb(): Promise<CatalogItem[]> {
   try {
     const existing = await db.select().from(equipmentCatalog);
@@ -56,6 +69,10 @@ export async function getCatalogFromDb(): Promise<CatalogItem[]> {
             supportedCapacityMaxKw: item.supportedCapacityMaxKw ?? null,
             refrigerantType: item.refrigerantType,
             electricalSpec: item.electricalSpec,
+            dischargeCompatibility: item.dischargeCompatibility || item.dischargeType || 'Both',
+            dimensionsMm: item.dimensionsMm || '',
+            imageDataUrl: sanitizeImageUrl(item.imageDataUrl),
+            compatibleAccessories: item.compatibleAccessories || '',
             approved: item.approved,
             isCustom: false,
             description: item.description,
@@ -70,6 +87,15 @@ export async function getCatalogFromDb(): Promise<CatalogItem[]> {
       type: r.type as CatalogItem['type'],
       manufacturer: r.manufacturer,
       shortLabel: r.shortLabel,
+      dischargeType:
+        r.dischargeCompatibility === 'Top Discharge' || r.dischargeCompatibility === 'Side Discharge'
+          ? r.dischargeCompatibility
+          : undefined,
+      dischargeCompatibility:
+        (r.dischargeCompatibility as CatalogItem['dischargeCompatibility']) || 'Both',
+      dimensionsMm: r.dimensionsMm || undefined,
+      imageDataUrl: r.imageDataUrl || undefined,
+      compatibleAccessories: r.compatibleAccessories || undefined,
       hp: r.hp ?? undefined,
       capacityKw: r.coolingCapacityKw,
       heatingCapacityKw: r.heatingCapacityKw,
@@ -91,6 +117,10 @@ export async function getCatalogFromDb(): Promise<CatalogItem[]> {
 
 export async function upsertCatalogItemInDb(uid: string, item: CatalogItem) {
   try {
+    const compat =
+      item.dischargeCompatibility ||
+      (item.category === 'OUTDOOR_UNIT' ? item.dischargeType || 'Top Discharge' : 'Both');
+    const safeImg = sanitizeImageUrl(item.imageDataUrl);
     const rows = await db
       .insert(equipmentCatalog)
       .values({
@@ -108,6 +138,10 @@ export async function upsertCatalogItemInDb(uid: string, item: CatalogItem) {
         supportedCapacityMaxKw: item.supportedCapacityMaxKw ?? null,
         refrigerantType: item.refrigerantType || 'R410A',
         electricalSpec: item.electricalSpec || '',
+        dischargeCompatibility: compat,
+        dimensionsMm: item.dimensionsMm || '',
+        imageDataUrl: safeImg,
+        compatibleAccessories: item.compatibleAccessories || '',
         approved: item.approved,
         isCustom: true,
         description: item.description || '',
@@ -129,6 +163,10 @@ export async function upsertCatalogItemInDb(uid: string, item: CatalogItem) {
           supportedCapacityMaxKw: item.supportedCapacityMaxKw ?? null,
           refrigerantType: item.refrigerantType || 'R410A',
           electricalSpec: item.electricalSpec || '',
+          dischargeCompatibility: compat,
+          dimensionsMm: item.dimensionsMm || '',
+          imageDataUrl: safeImg,
+          compatibleAccessories: item.compatibleAccessories || '',
           approved: item.approved,
           description: item.description || '',
         },
@@ -401,6 +439,8 @@ export async function saveProjectToDb(
             gasDiameterMm: p.gasDiameterMm,
             lengthM: p.lengthM,
             elevationM: p.elevationM,
+            elbowCount: Math.max(0, Math.round(p.elbowCount ?? 0)),
+            branchDirection: p.branchDirection === 'Left' ? 'Left' : 'Right',
             insulationSpec: p.insulationSpec,
             waypointsJson: p.waypoints,
           }))

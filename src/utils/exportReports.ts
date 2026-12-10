@@ -64,9 +64,12 @@ export function buildSldSvgString(project: VrfProject, systemId?: string): strin
       const mx = (x1 + x2) / 2;
       const my = (y1 + y2) / 2;
       const color = pipe.pipeType === 'Oil Equalising' ? '#D97706' : '#0052A5';
+      const elb = pipe.elbowCount ? ` ${pipe.elbowCount}E` : '';
+      const dir = pipe.branchDirection ? ` ${pipe.branchDirection === 'Right' ? 'R' : 'L'}` : '';
+      const label = `ø${pipe.diameterMm}/${pipe.gasDiameterMm} ${pipe.lengthM}m${elb}${dir}`;
       return `<path d="M ${x1} ${y1} L ${mx} ${y1} L ${mx} ${y2} L ${x2} ${y2}" fill="none" stroke="${color}" stroke-width="2" />
-      <rect x="${mx - 36}" y="${my - 8}" width="72" height="14" fill="#ffffff" stroke="#cbd5e1" rx="2"/>
-      <text x="${mx}" y="${my + 2}" font-family="monospace" font-size="9" text-anchor="middle" fill="#0f172a">ø${pipe.diameterMm}/${pipe.gasDiameterMm} ${pipe.lengthM}m</text>`;
+      <rect x="${mx - 50}" y="${my - 8}" width="100" height="14" fill="#ffffff" stroke="#cbd5e1" rx="2"/>
+      <text x="${mx}" y="${my + 2}" font-family="monospace" font-size="8.5" text-anchor="middle" fill="#0f172a">${esc(label)}</text>`;
     })
     .join('\n');
 
@@ -97,7 +100,7 @@ export function buildSldSvgString(project: VrfProject, systemId?: string): strin
   ${pipeSvg}
   ${nodesSvg}
   <rect x="20" y="${height - 76}" width="${width - 40}" height="56" fill="#f8fafc" stroke="#0B2C52" stroke-width="1.5"/>
-  <text x="34" y="${height - 52}" font-family="sans-serif" font-size="11" font-weight="bold" fill="#0f172a">Project: ${esc(project.details.projectName)} | City: ${esc(project.details.customer.city || project.details.bsl.city)}</text>
+  <text x="34" y="${height - 52}" font-family="sans-serif" font-size="11" font-weight="bold" fill="#0f172a">Project: ${esc(project.details.projectName)} | Discharge: ${esc(project.details.dischargeType)} | City: ${esc(project.details.customer.city || project.details.bsl.city)}</text>
   <text x="34" y="${height - 34}" font-family="sans-serif" font-size="10" fill="#334155">System ${sys?.systemNumber ?? 1} (${esc(sys?.systemMode ?? 'Cooling Only')}) | Date: ${esc(project.details.date)} | Engineer: ${esc(project.details.bsl.engineerName)}</text>
   <text x="${width - 34}" y="${height - 42}" font-family="sans-serif" font-size="10" text-anchor="end" fill="#475569">Notes: ${esc(project.details.designCondition.refrigerantType)} | Copper Piping Type L/ACR</text>
 </svg>`;
@@ -366,7 +369,20 @@ export function exportPipeExcel(project: VrfProject): { fileName: string; byteSi
   }
   XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([header, ...rows]), 'Pipe Procurement');
 
-  const segHeader = ['System', 'Pipe ID', 'Type', 'From', 'To', 'Liquid Dia (mm)', 'Gas Dia (mm)', 'Length (m)', 'Elevation (m)', 'Insulation'];
+  const segHeader = [
+    'System',
+    'Pipe ID',
+    'Type',
+    'From',
+    'To',
+    'Liquid Dia (mm)',
+    'Gas Dia (mm)',
+    'Length (m)',
+    'Elbows (Pcs)',
+    'Branch Direction',
+    'Elevation (m)',
+    'Insulation',
+  ];
   const segRows = project.pipes.map((p) => [
     p.systemId,
     p.pipeId,
@@ -376,6 +392,8 @@ export function exportPipeExcel(project: VrfProject): { fileName: string; byteSi
     p.diameterMm,
     p.gasDiameterMm,
     p.lengthM,
+    p.elbowCount ?? 0,
+    p.branchDirection || 'Right',
     p.elevationM,
     p.insulationSpec,
   ]);

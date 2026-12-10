@@ -13,6 +13,7 @@ import {
   Layers,
   Pencil,
   Plus,
+  Printer,
   Trash2,
   Upload,
   X,
@@ -43,7 +44,13 @@ import {
   exportProjectJsonBackup,
   exportProjectToPdf,
 } from '../utils/exportReports';
-import { CAD_TOOLBAR_ITEMS, CadEquipmentSymbol } from './CadSymbols';
+import {
+  CAD_TOOLBAR_ITEMS,
+  CadEquipmentSymbol,
+  ProductThumb,
+  SideDischargeOduIcon,
+  TopDischargeOduIcon,
+} from './CadSymbols';
 
 export type OutputReportType =
   | 'head'
@@ -360,21 +367,23 @@ export const ProjectDetailsModal: React.FC<{
               <div className="flex flex-wrap items-center justify-between gap-4 pb-3 border-b border-slate-200">
                 <span className="font-semibold text-slate-800">Outdoor Unit Configuration:</span>
                 <div className="flex items-center gap-6">
-                  <label className="inline-flex items-center gap-2 font-medium cursor-pointer">
+                  <label className="inline-flex items-center gap-2.5 font-medium cursor-pointer p-1.5 rounded border border-slate-200 hover:border-[#0052A5] bg-slate-50/70">
+                    <TopDischargeOduIcon size={32} />
                     <input
                       type="radio"
                       checked={draft.dischargeType === 'Top Discharge'}
                       onChange={() => setDraft({ ...draft, dischargeType: 'Top Discharge' })}
                     />
-                    Top Discharge
+                    <span>Top Discharge</span>
                   </label>
-                  <label className="inline-flex items-center gap-2 font-medium cursor-pointer">
+                  <label className="inline-flex items-center gap-2.5 font-medium cursor-pointer p-1.5 rounded border border-slate-200 hover:border-[#0052A5] bg-slate-50/70">
+                    <SideDischargeOduIcon size={32} />
                     <input
                       type="radio"
                       checked={draft.dischargeType === 'Side Discharge'}
                       onChange={() => setDraft({ ...draft, dischargeType: 'Side Discharge' })}
                     />
-                    Side Discharge
+                    <span>Side Discharge</span>
                   </label>
                 </div>
               </div>
@@ -748,28 +757,29 @@ export const ProjectDetailsModal: React.FC<{
             {tab === 'customer' ? 'Proceed to Tab B to verify ambient & load conditions.' : 'Validation enforced on save.'}
           </div>
           <div className="flex gap-2">
-            {tab === 'customer' && (
+            {tab === 'customer' ? (
               <button
                 type="button"
                 onClick={() => setTab('design')}
-                className="px-3.5 py-1.5 border border-slate-300 rounded bg-white text-slate-800 font-medium"
+                className="px-4 py-1.5 bg-[#0052A5] text-white rounded font-medium hover:bg-[#004185]"
               >
-                Next: Design Conditions
+                Next →
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={validateAndSave}
+                className="px-4 py-1.5 bg-[#0052A5] text-white rounded font-medium hover:bg-[#004185]"
+              >
+                Save &amp; Done
               </button>
             )}
             <button
               type="button"
               onClick={onClose}
-              className="px-4 py-1.5 border border-slate-200 rounded bg-white text-slate-700"
+              className="px-4 py-1.5 border border-slate-200 rounded bg-white text-slate-700 hover:bg-slate-100"
             >
               Close
-            </button>
-            <button
-              type="button"
-              onClick={validateAndSave}
-              className="px-4 py-1.5 bg-[#0052A5] text-white rounded font-medium hover:bg-[#004185]"
-            >
-              Validate &amp; Save
             </button>
           </div>
         </div>
@@ -1162,14 +1172,26 @@ export const OutputReportModal: React.FC<{
         </div>
 
         <div className="px-4 py-3 bg-slate-50 border-t border-slate-200 flex justify-between items-center">
-          <button
-            type="button"
-            onClick={handleSingleExport}
-            className="px-4 py-1.5 bg-[#0052A5] hover:bg-[#004185] text-white text-xs font-medium rounded inline-flex items-center gap-1.5"
-          >
-            <Download className="w-3.5 h-3.5" />
-            {outputType === 'sld' ? 'Download Diagram PNG' : 'Export Section PDF'}
-          </button>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={handleSingleExport}
+              className="px-4 py-1.5 bg-[#0052A5] hover:bg-[#004185] text-white text-xs font-medium rounded inline-flex items-center gap-1.5"
+            >
+              <Download className="w-3.5 h-3.5" />
+              {outputType === 'sld' ? 'Download Diagram PNG' : 'Export Section PDF'}
+            </button>
+            {outputType === 'sld' && (
+              <button
+                type="button"
+                onClick={() => window.print()}
+                className="px-4 py-1.5 border border-[#0B2C52] text-[#0B2C52] hover:bg-slate-100 text-xs font-medium rounded inline-flex items-center gap-1.5"
+              >
+                <Printer className="w-3.5 h-3.5" />
+                Print Drawing
+              </button>
+            )}
+          </div>
           <button
             type="button"
             onClick={onClose}
@@ -1574,20 +1596,21 @@ export const CloudProjectsModal: React.FC<{
 /* 6. Utilities: Equipment Library Modal (Separate ODU/IDU/REFNET/OTHER + Edit/Delete + Excel/CSV Import) */
 const TYPE_OPTIONS_BY_CATEGORY: Record<EquipmentCategory, EquipmentType[]> = {
   INDOOR_UNIT: [
-    'High Wall',
-    'Floor/Ceiling',
-    'Vertical',
     '1-Way Cassette',
     '2-Way Cassette',
     'Compact',
     '4-Way Cassette',
     'Concealed Ductable',
     'Ductable',
+    'DFM',
     'Fresh Air Unit',
     'HRV',
     'VSD',
     'VFM',
     'AHU',
+    'High Wall',
+    'Floor/Ceiling',
+    'Vertical',
     'Wall Mounted',
     'Ceiling Suspended',
     'Floor Standing',
@@ -1603,6 +1626,7 @@ const TYPE_OPTIONS_BY_CATEGORY: Record<EquipmentCategory, EquipmentType[]> = {
   OTHER_EQUIPMENT: [
     'Wired Controller',
     'Central Controller',
+    'DLT',
     'Communication Accessory',
     'Drain Accessory',
     'Electrical Accessory',
@@ -1629,6 +1653,7 @@ export const EquipmentLibraryModal: React.FC<{
   onClose: () => void;
 }> = ({ catalog, onSaveModel, onDeleteModel, onImportModels, onClose }) => {
   const [catFilter, setCatFilter] = useState<'ALL' | EquipmentCategory>('ALL');
+  const [dischargeListTab, setDischargeListTab] = useState<'ALL' | 'TOP' | 'SIDE'>('ALL');
   const [oduSubFilter, setOduSubFilter] = useState<'ALL' | 'TOP' | 'SIDE' | 'MODULAR'>('ALL');
   const [search, setSearch] = useState('');
   const [editingOriginalModel, setEditingOriginalModel] = useState<string | null>(null);
@@ -1637,6 +1662,7 @@ export const EquipmentLibraryModal: React.FC<{
   const [category, setCategory] = useState<EquipmentCategory>('INDOOR_UNIT');
   const [type, setType] = useState<EquipmentType>('4-Way Cassette');
   const [dischargeType, setDischargeType] = useState<'Top Discharge' | 'Side Discharge'>('Top Discharge');
+  const [dischargeCompatibility, setDischargeCompatibility] = useState<'Top Discharge' | 'Side Discharge' | 'Both'>('Both');
   const [manufacturer, setManufacturer] = useState('Blue Star');
   const [capacityKw, setCapacityKw] = useState(7.1);
   const [heatingCapacityKw, setHeatingCapacityKw] = useState(8.0);
@@ -1645,6 +1671,8 @@ export const EquipmentLibraryModal: React.FC<{
   const [nominalPipeGasMm, setNominalPipeGasMm] = useState<string>('15.9');
   const [supportedCapacityMinKw, setSupportedCapacityMinKw] = useState<string>('');
   const [supportedCapacityMaxKw, setSupportedCapacityMaxKw] = useState<string>('');
+  const [dimensionsMm, setDimensionsMm] = useState<string>('');
+  const [imageDataUrl, setImageDataUrl] = useState<string>('');
   const [refrigerantType, setRefrigerantType] = useState('R410A');
   const [electricalSpec, setElectricalSpec] = useState('230V / 1Ph / 50Hz');
   const [compatibleAccessories, setCompatibleAccessories] = useState('');
@@ -1660,6 +1688,7 @@ export const EquipmentLibraryModal: React.FC<{
     setCategory('INDOOR_UNIT');
     setType('4-Way Cassette');
     setDischargeType('Top Discharge');
+    setDischargeCompatibility('Both');
     setManufacturer('Blue Star');
     setCapacityKw(7.1);
     setHeatingCapacityKw(8.0);
@@ -1668,6 +1697,8 @@ export const EquipmentLibraryModal: React.FC<{
     setNominalPipeGasMm('15.9');
     setSupportedCapacityMinKw('');
     setSupportedCapacityMaxKw('');
+    setDimensionsMm('');
+    setImageDataUrl('');
     setRefrigerantType('R410A');
     setElectricalSpec('230V / 1Ph / 50Hz');
     setCompatibleAccessories('');
@@ -1680,6 +1711,10 @@ export const EquipmentLibraryModal: React.FC<{
     setCategory(item.category);
     setType(item.type);
     setDischargeType(item.dischargeType || 'Top Discharge');
+    setDischargeCompatibility(
+      item.dischargeCompatibility ||
+        (item.category === 'OUTDOOR_UNIT' ? item.dischargeType || 'Top Discharge' : 'Both')
+    );
     setManufacturer(item.manufacturer || 'Blue Star');
     setCapacityKw(item.capacityKw);
     setHeatingCapacityKw(item.heatingCapacityKw);
@@ -1692,10 +1727,45 @@ export const EquipmentLibraryModal: React.FC<{
     setSupportedCapacityMaxKw(
       item.supportedCapacityMaxKw !== undefined ? String(item.supportedCapacityMaxKw) : ''
     );
+    setDimensionsMm(item.dimensionsMm || '');
+    setImageDataUrl(item.imageDataUrl || '');
     setRefrigerantType(item.refrigerantType || 'R410A');
     setElectricalSpec(item.electricalSpec || '');
     setCompatibleAccessories(item.compatibleAccessories || '');
     setDescription(item.description || '');
+  };
+
+  const handleProductImageUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    if (!/^image\/(png|jpeg|jpg|webp|gif)$/i.test(file.type)) {
+      setImportError('Please upload a PNG, JPG, WEBP, or GIF product image.');
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => {
+      const img = new Image();
+      img.onload = () => {
+        const maxSide = 200;
+        const scale = Math.min(1, maxSide / Math.max(img.width, img.height));
+        const w = Math.max(1, Math.round(img.width * scale));
+        const h = Math.max(1, Math.round(img.height * scale));
+        const canvas = document.createElement('canvas');
+        canvas.width = w;
+        canvas.height = h;
+        const ctx = canvas.getContext('2d');
+        if (ctx) {
+          ctx.drawImage(img, 0, 0, w, h);
+          const dataUrl = canvas.toDataURL('image/png');
+          setImageDataUrl(dataUrl);
+          setImportError(null);
+        }
+      };
+      img.onerror = () => setImportError('Unable to decode selected image file.');
+      if (typeof reader.result === 'string') img.src = reader.result;
+    };
+    reader.readAsDataURL(file);
   };
 
   const counts = useMemo(() => {
@@ -1705,15 +1775,20 @@ export const EquipmentLibraryModal: React.FC<{
       INDOOR_UNIT: catalog.filter((c) => c.category === 'INDOOR_UNIT').length,
       REFRIGERANT_ACCESSORY: catalog.filter((c) => c.category === 'REFRIGERANT_ACCESSORY').length,
       OTHER_EQUIPMENT: catalog.filter((c) => c.category === 'OTHER_EQUIPMENT').length,
+      TOP_LIST: catalog.filter((c) => (c.dischargeCompatibility || c.dischargeType) !== 'Side Discharge').length,
+      SIDE_LIST: catalog.filter((c) => (c.dischargeCompatibility || c.dischargeType) !== 'Top Discharge').length,
     };
   }, [catalog]);
 
   const filtered = useMemo(() => {
     return catalog.filter((item) => {
+      const itemCompat = item.dischargeCompatibility || item.dischargeType || 'Both';
+      if (dischargeListTab === 'TOP' && itemCompat === 'Side Discharge') return false;
+      if (dischargeListTab === 'SIDE' && itemCompat === 'Top Discharge') return false;
       if (catFilter !== 'ALL' && item.category !== catFilter) return false;
       if (catFilter === 'OUTDOOR_UNIT' && oduSubFilter !== 'ALL') {
-        if (oduSubFilter === 'TOP' && item.dischargeType === 'Side Discharge') return false;
-        if (oduSubFilter === 'SIDE' && item.dischargeType !== 'Side Discharge') return false;
+        if (oduSubFilter === 'TOP' && itemCompat === 'Side Discharge') return false;
+        if (oduSubFilter === 'SIDE' && itemCompat !== 'Side Discharge') return false;
         if (oduSubFilter === 'MODULAR' && item.type !== 'Modular Outdoor Combination') return false;
       }
       if (search.trim()) {
@@ -1722,12 +1797,13 @@ export const EquipmentLibraryModal: React.FC<{
           item.modelNumber.toLowerCase().includes(q) ||
           item.type.toLowerCase().includes(q) ||
           item.description.toLowerCase().includes(q) ||
+          (item.dimensionsMm || '').toLowerCase().includes(q) ||
           (item.compatibleAccessories || '').toLowerCase().includes(q)
         );
       }
       return true;
     });
-  }, [catalog, catFilter, oduSubFilter, search]);
+  }, [catalog, dischargeListTab, catFilter, oduSubFilter, search]);
 
   const handleCategoryChange = (nextCat: EquipmentCategory) => {
     setCategory(nextCat);
@@ -1737,13 +1813,18 @@ export const EquipmentLibraryModal: React.FC<{
     }
     if (nextCat === 'OUTDOOR_UNIT') {
       setElectricalSpec('415V / 3Ph / 50Hz');
+      setDischargeCompatibility(dischargeType);
       if (hp <= 0) setHp(10);
     } else if (nextCat === 'INDOOR_UNIT') {
       setElectricalSpec('230V / 1Ph / 50Hz');
+      setDischargeCompatibility('Both');
     } else if (nextCat === 'REFRIGERANT_ACCESSORY') {
       setElectricalSpec('Passive Copper Y-Joint');
       setCapacityKw(0);
       setHeatingCapacityKw(0);
+      setDischargeCompatibility('Both');
+    } else {
+      setDischargeCompatibility('Both');
     }
   };
 
@@ -1754,6 +1835,8 @@ export const EquipmentLibraryModal: React.FC<{
     setSaving(true);
     setImportError(null);
     try {
+      const resolvedCompat =
+        category === 'OUTDOOR_UNIT' ? dischargeType : dischargeCompatibility;
       const nextItem: CatalogItem = {
         modelNumber: cleanModel,
         category,
@@ -1761,6 +1844,9 @@ export const EquipmentLibraryModal: React.FC<{
         manufacturer: manufacturer.trim() || 'Blue Star',
         shortLabel: cleanModel,
         dischargeType: category === 'OUTDOOR_UNIT' ? dischargeType : undefined,
+        dischargeCompatibility: resolvedCompat,
+        dimensionsMm: dimensionsMm.trim() || undefined,
+        imageDataUrl: imageDataUrl || undefined,
         capacityKw: Number(capacityKw) || 0,
         heatingCapacityKw: Number(heatingCapacityKw) || 0,
         hp: category === 'OUTDOOR_UNIT' ? Number(hp) || 10 : undefined,
@@ -1808,6 +1894,7 @@ export const EquipmentLibraryModal: React.FC<{
       'nominalPipeGasMm',
       'supportedCapacityMinKw',
       'supportedCapacityMaxKw',
+      'dimensionsMm',
       'refrigerantType',
       'electricalSpec',
       'compatibleAccessories',
@@ -1822,11 +1909,12 @@ export const EquipmentLibraryModal: React.FC<{
         'Blue Star',
         '10',
         '28.0',
-        '31.5',
+        '31.0',
         '9.5',
         '22.2',
         '',
         '',
+        '900 x 340 x 1430',
         'R410A',
         '415V / 3Ph / 50Hz',
         'BVRJ-8-19-I',
@@ -1845,6 +1933,7 @@ export const EquipmentLibraryModal: React.FC<{
         '15.9',
         '',
         '',
+        '840 x 840 x 240',
         'R410A',
         '230V / 1Ph / 50Hz',
         'Wired Controller',
@@ -1911,13 +2000,20 @@ export const EquipmentLibraryModal: React.FC<{
           (t) => t.toLowerCase() === rawType.toLowerCase()
         ) || (rawType as EquipmentType) || validTypes[0]) as EquipmentType;
 
-        const rawDischarge = String(getField('dischargeType', 'Discharge Type') || '').trim();
+        const rawDischarge = String(getField('dischargeType', 'Discharge Type', 'dischargeCompatibility') || '').trim();
         const resolvedDischarge =
           cat === 'OUTDOOR_UNIT'
             ? rawDischarge.toLowerCase().includes('side')
               ? 'Side Discharge'
               : 'Top Discharge'
             : undefined;
+        const resolvedCompat: 'Top Discharge' | 'Side Discharge' | 'Both' =
+          resolvedDischarge ||
+          (rawDischarge.toLowerCase().includes('side')
+            ? 'Side Discharge'
+            : rawDischarge.toLowerCase().includes('top')
+            ? 'Top Discharge'
+            : 'Both');
 
         parsedItems.push({
           modelNumber: rawModel,
@@ -1926,6 +2022,8 @@ export const EquipmentLibraryModal: React.FC<{
           manufacturer: String(getField('manufacturer', 'Manufacturer') || 'Blue Star').trim(),
           shortLabel: rawModel,
           dischargeType: resolvedDischarge,
+          dischargeCompatibility: resolvedCompat,
+          dimensionsMm: String(getField('dimensionsMm', 'Dimensions', 'Dimensions (mm)') || '').trim() || undefined,
           capacityKw: Number(getField('capacityKw', 'Cool kW', 'Cooling kW', 'Capacity kW')) || 0,
           heatingCapacityKw:
             Number(getField('heatingCapacityKw', 'Heat kW', 'Heating kW')) || 0,
@@ -1980,10 +2078,10 @@ export const EquipmentLibraryModal: React.FC<{
         <div className="px-4 py-3 bg-[#0B2C52] text-white flex items-center justify-between gap-3">
           <div>
             <h3 className="text-sm font-semibold">
-              Utilities — Editable VRF Equipment Library (ODU · IDU · Refnet · Other)
+              Product Database — Blue Star VRF Equipment Catalog
             </h3>
             <p className="text-[11px] text-blue-100">
-              Add, edit, delete, or import verified manufacturer Excel (.xlsx) / CSV catalogs.
+              Separate category lists, Top Discharge &amp; Side Discharge product lists, specifications, dimensions &amp; product images.
             </p>
           </div>
           <div className="flex items-center gap-2">
@@ -2051,7 +2149,7 @@ export const EquipmentLibraryModal: React.FC<{
                 <input
                   type="text"
                   required
-                  placeholder="e.g. IVRFB-16 TCN"
+                  placeholder="e.g. IVRFB-10SC"
                   value={modelNumber}
                   onChange={(e) => setModelNumber(e.target.value)}
                   className="w-full border border-slate-200 rounded px-2 py-1 bg-white font-mono"
@@ -2067,11 +2165,11 @@ export const EquipmentLibraryModal: React.FC<{
                   <option value="INDOOR_UNIT">Indoor Unit (IDU)</option>
                   <option value="OUTDOOR_UNIT">Outdoor Unit (ODU)</option>
                   <option value="REFRIGERANT_ACCESSORY">Refnet / Branch</option>
-                  <option value="OTHER_EQUIPMENT">Other / Controller</option>
+                  <option value="OTHER_EQUIPMENT">Other / Sensor / Ctrl</option>
                 </select>
               </div>
               <div>
-                <label className="block text-[11px] text-slate-600 mb-1">Equipment Type</label>
+                <label className="block text-[11px] text-slate-600 mb-1">Product Category / Type</label>
                 <select
                   value={type}
                   onChange={(e) => setType(e.target.value as EquipmentType)}
@@ -2086,12 +2184,14 @@ export const EquipmentLibraryModal: React.FC<{
               </div>
               {category === 'OUTDOOR_UNIT' ? (
                 <div>
-                  <label className="block text-[11px] text-slate-600 mb-1">Discharge Type</label>
+                  <label className="block text-[11px] text-slate-600 mb-1">Discharge List</label>
                   <select
                     value={dischargeType}
-                    onChange={(e) =>
-                      setDischargeType(e.target.value as 'Top Discharge' | 'Side Discharge')
-                    }
+                    onChange={(e) => {
+                      const val = e.target.value as 'Top Discharge' | 'Side Discharge';
+                      setDischargeType(val);
+                      setDischargeCompatibility(val);
+                    }}
                     className="w-full border border-slate-200 rounded px-2 py-1 bg-white"
                   >
                     <option value="Top Discharge">Top Discharge</option>
@@ -2100,13 +2200,20 @@ export const EquipmentLibraryModal: React.FC<{
                 </div>
               ) : (
                 <div>
-                  <label className="block text-[11px] text-slate-600 mb-1">Manufacturer</label>
-                  <input
-                    type="text"
-                    value={manufacturer}
-                    onChange={(e) => setManufacturer(e.target.value)}
+                  <label className="block text-[11px] text-slate-600 mb-1">Discharge Compatibility</label>
+                  <select
+                    value={dischargeCompatibility}
+                    onChange={(e) =>
+                      setDischargeCompatibility(
+                        e.target.value as 'Top Discharge' | 'Side Discharge' | 'Both'
+                      )
+                    }
                     className="w-full border border-slate-200 rounded px-2 py-1 bg-white"
-                  />
+                  >
+                    <option value="Both">Both (Top &amp; Side)</option>
+                    <option value="Top Discharge">Top Discharge Only</option>
+                    <option value="Side Discharge">Side Discharge Only</option>
+                  </select>
                 </div>
               )}
               <div>
@@ -2139,24 +2246,33 @@ export const EquipmentLibraryModal: React.FC<{
 
             <div className="grid grid-cols-2 sm:grid-cols-6 gap-2 items-end">
               <div>
-                <label className="block text-[11px] text-slate-600 mb-1">Liquid Pipe (mm)</label>
-                <input
-                  type="number"
-                  step="0.1"
-                  placeholder="9.5"
-                  value={nominalPipeLiquidMm}
-                  onChange={(e) => setNominalPipeLiquidMm(e.target.value)}
-                  className="w-full border border-slate-200 rounded px-2 py-1 bg-white font-mono"
-                />
+                <label className="block text-[11px] text-slate-600 mb-1">Liq / Gas Pipe (mm)</label>
+                <div className="grid grid-cols-2 gap-1">
+                  <input
+                    type="number"
+                    step="0.1"
+                    placeholder="9.5"
+                    value={nominalPipeLiquidMm}
+                    onChange={(e) => setNominalPipeLiquidMm(e.target.value)}
+                    className="w-full border border-slate-200 rounded px-1.5 py-1 bg-white font-mono"
+                  />
+                  <input
+                    type="number"
+                    step="0.1"
+                    placeholder="15.9"
+                    value={nominalPipeGasMm}
+                    onChange={(e) => setNominalPipeGasMm(e.target.value)}
+                    className="w-full border border-slate-200 rounded px-1.5 py-1 bg-white font-mono"
+                  />
+                </div>
               </div>
               <div>
-                <label className="block text-[11px] text-slate-600 mb-1">Gas Pipe (mm)</label>
+                <label className="block text-[11px] text-slate-600 mb-1">Dimensions (mm)</label>
                 <input
-                  type="number"
-                  step="0.1"
-                  placeholder="15.9"
-                  value={nominalPipeGasMm}
-                  onChange={(e) => setNominalPipeGasMm(e.target.value)}
+                  type="text"
+                  placeholder="W x D x H mm"
+                  value={dimensionsMm}
+                  onChange={(e) => setDimensionsMm(e.target.value)}
                   className="w-full border border-slate-200 rounded px-2 py-1 bg-white font-mono"
                 />
               </div>
@@ -2195,26 +2311,40 @@ export const EquipmentLibraryModal: React.FC<{
                     />
                   </div>
                   <div>
-                    <label className="block text-[11px] text-slate-600 mb-1">Accessories</label>
+                    <label className="block text-[11px] text-slate-600 mb-1">Description / Spec</label>
                     <input
                       type="text"
-                      placeholder="e.g. Wired Controller"
-                      value={compatibleAccessories}
-                      onChange={(e) => setCompatibleAccessories(e.target.value)}
+                      placeholder="Technical specification"
+                      value={description}
+                      onChange={(e) => setDescription(e.target.value)}
                       className="w-full border border-slate-200 rounded px-2 py-1 bg-white"
                     />
                   </div>
                 </>
               )}
               <div>
-                <label className="block text-[11px] text-slate-600 mb-1">Description</label>
-                <input
-                  type="text"
-                  placeholder="Engineering specification"
-                  value={description}
-                  onChange={(e) => setDescription(e.target.value)}
-                  className="w-full border border-slate-200 rounded px-2 py-1 bg-white"
-                />
+                <label className="block text-[11px] text-slate-600 mb-1">Product Image</label>
+                <div className="flex items-center gap-1.5">
+                  <label className="flex-1 px-2 py-1 border border-slate-300 bg-white hover:bg-slate-100 rounded text-[11px] text-center cursor-pointer truncate">
+                    {imageDataUrl ? 'Change Img' : 'Upload Image'}
+                    <input
+                      type="file"
+                      accept="image/png,image/jpeg,image/webp,image/gif"
+                      onChange={handleProductImageUpload}
+                      className="hidden"
+                    />
+                  </label>
+                  {imageDataUrl && (
+                    <button
+                      type="button"
+                      onClick={() => setImageDataUrl('')}
+                      title="Remove product image"
+                      className="px-1.5 py-1 border border-red-200 text-red-600 rounded text-[11px]"
+                    >
+                      ✕
+                    </button>
+                  )}
+                </div>
               </div>
               <button
                 type="submit"
@@ -2231,16 +2361,50 @@ export const EquipmentLibraryModal: React.FC<{
             </div>
           </form>
 
-          {/* Category Tabs (ODU, IDU, Refnet, Other) + ODU Sub-Filter */}
+          {/* Top Discharge / Side Discharge Product List Switcher */}
+          <div className="flex flex-wrap items-center justify-between gap-2 bg-slate-100/80 border border-slate-200 rounded px-3 py-2">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="font-semibold text-[#0B2C52] mr-1">Discharge Product List:</span>
+              {(
+                [
+                  ['ALL', `All Products (${counts.ALL})`],
+                  ['TOP', `Top Discharge Products (${counts.TOP_LIST})`],
+                  ['SIDE', `Side Discharge Products (${counts.SIDE_LIST})`],
+                ] as const
+              ).map(([k, lbl]) => (
+                <button
+                  key={k}
+                  type="button"
+                  onClick={() => setDischargeListTab(k)}
+                  className={`px-2.5 py-1 rounded border text-[11px] font-medium ${
+                    dischargeListTab === k
+                      ? 'bg-[#0052A5] text-white border-[#0052A5]'
+                      : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
+                  }`}
+                >
+                  {lbl}
+                </button>
+              ))}
+            </div>
+            <input
+              type="text"
+              placeholder="Search model, type, dimensions..."
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              className="border border-slate-200 rounded px-2.5 py-1.5 w-60 bg-white"
+            />
+          </div>
+
+          {/* Category Tabs (ODU, IDU, Refnet, Other) */}
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex flex-wrap items-center gap-1.5">
               {(
                 [
-                  ['ALL', `All (${counts.ALL})`],
+                  ['ALL', `All Categories (${counts.ALL})`],
                   ['OUTDOOR_UNIT', `Outdoor Units (${counts.OUTDOOR_UNIT})`],
                   ['INDOOR_UNIT', `Indoor Units (${counts.INDOOR_UNIT})`],
                   ['REFRIGERANT_ACCESSORY', `Refnets / Branches (${counts.REFRIGERANT_ACCESSORY})`],
-                  ['OTHER_EQUIPMENT', `Other / Controllers (${counts.OTHER_EQUIPMENT})`],
+                  ['OTHER_EQUIPMENT', `Other / DLT / Ctrl (${counts.OTHER_EQUIPMENT})`],
                 ] as const
               ).map(([c, label]) => (
                 <button
@@ -2257,19 +2421,11 @@ export const EquipmentLibraryModal: React.FC<{
                 </button>
               ))}
             </div>
-
-            <input
-              type="text"
-              placeholder="Search model, type, description..."
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              className="border border-slate-200 rounded px-2.5 py-1.5 w-60"
-            />
           </div>
 
           {catFilter === 'OUTDOOR_UNIT' && (
             <div className="flex flex-wrap items-center gap-1.5 bg-blue-50/60 border border-blue-200 rounded px-3 py-1.5 text-[11px]">
-              <span className="font-semibold text-[#0B2C52] mr-1">ODU View:</span>
+              <span className="font-semibold text-[#0B2C52] mr-1">ODU Sub-View:</span>
               {(
                 [
                   ['ALL', 'All ODUs'],
@@ -2298,14 +2454,15 @@ export const EquipmentLibraryModal: React.FC<{
             <table className="w-full text-left border-collapse tabular-nums">
               <thead>
                 <tr className="bg-slate-50 border-b border-slate-200 text-slate-600">
+                  <th className="py-2 px-2.5">Product</th>
                   <th className="py-2 px-2.5">Model</th>
                   <th className="py-2 px-2.5">Category</th>
                   <th className="py-2 px-2.5">Type / Discharge</th>
                   <th className="py-2 px-2.5 text-right">Cool kW</th>
-                  <th className="py-2 px-2.5 text-right">Heat kW</th>
                   <th className="py-2 px-2.5 text-right">HP</th>
-                  <th className="py-2 px-2.5">Liq / Gas (mm)</th>
-                  <th className="py-2 px-2.5">Range / Spec</th>
+                  <th className="py-2 px-2.5">Dimensions (mm)</th>
+                  <th className="py-2 px-2.5">Liq / Gas</th>
+                  <th className="py-2 px-2.5">Spec / Range</th>
                   <th className="py-2 px-2.5 text-right">Actions</th>
                 </tr>
               </thead>
@@ -2317,23 +2474,32 @@ export const EquipmentLibraryModal: React.FC<{
                       editingOriginalModel === item.modelNumber ? 'bg-amber-50/70' : ''
                     }`}
                   >
+                    <td className="py-1.5 px-2.5">
+                      <ProductThumb
+                        imageDataUrl={item.imageDataUrl}
+                        type={item.type}
+                        category={item.category}
+                        size={26}
+                        alt={item.modelNumber}
+                      />
+                    </td>
                     <td className="py-1.5 px-2.5 font-mono font-semibold text-slate-900">
                       {item.modelNumber}
                     </td>
                     <td className="py-1.5 px-2.5">{CATEGORY_LABELS[item.category]}</td>
                     <td className="py-1.5 px-2.5">
                       <div>{item.type}</div>
-                      {item.dischargeType && (
-                        <div className="text-[10px] text-slate-500">{item.dischargeType}</div>
-                      )}
+                      <div className="text-[10px] text-slate-500">
+                        {item.dischargeCompatibility || item.dischargeType || 'Top & Side'}
+                      </div>
                     </td>
                     <td className="py-1.5 px-2.5 text-right font-mono">
                       {item.capacityKw.toFixed(1)}
                     </td>
-                    <td className="py-1.5 px-2.5 text-right font-mono">
-                      {item.heatingCapacityKw.toFixed(1)}
-                    </td>
                     <td className="py-1.5 px-2.5 text-right font-mono">{item.hp || '—'}</td>
+                    <td className="py-1.5 px-2.5 font-mono text-[11px] text-slate-600">
+                      {item.dimensionsMm || '—'}
+                    </td>
                     <td className="py-1.5 px-2.5 font-mono text-[11px] text-slate-700">
                       {item.nominalPipeLiquidMm || item.nominalPipeGasMm
                         ? `${item.nominalPipeLiquidMm ?? '—'} / ${item.nominalPipeGasMm ?? '—'}`
@@ -2372,7 +2538,7 @@ export const EquipmentLibraryModal: React.FC<{
                 ))}
                 {filtered.length === 0 && (
                   <tr>
-                    <td colSpan={9} className="py-6 text-center text-slate-500">
+                    <td colSpan={10} className="py-6 text-center text-slate-500">
                       No models match this filter.
                     </td>
                   </tr>
@@ -2404,7 +2570,9 @@ export const SymbolLibraryModal: React.FC<{ onClose: () => void }> = ({ onClose 
   <div className="fixed inset-0 z-50 bg-slate-900/45 flex items-center justify-center p-4">
     <div className="bg-white border border-slate-300 rounded-lg shadow-xl w-full max-w-3xl max-h-[88vh] flex flex-col overflow-hidden">
       <div className="px-4 py-3 bg-[#0B2C52] text-white flex items-center justify-between">
-        <h3 className="text-sm font-semibold">Utilities — VRF CAD Symbol Library (19 Symbols)</h3>
+        <h3 className="text-sm font-semibold">
+          Utilities — VRF CAD Symbol Library ({CAD_TOOLBAR_ITEMS.length} Symbols)
+        </h3>
         <button type="button" onClick={onClose} className="text-white/80 hover:text-white">
           <X className="w-4 h-4" />
         </button>
@@ -2763,3 +2931,1487 @@ export const UserManualModal: React.FC<{ onClose: () => void }> = ({ onClose }) 
       </div>
     </div>
   );
+
+/* 11. Dedicated Outdoor Unit Selection Modal (Top Discharge vs Side Discharge) */
+export const DischargeSelectionModal: React.FC<{
+  currentDischarge: 'Top Discharge' | 'Side Discharge';
+  catalog: CatalogItem[];
+  onSelect: (dischargeType: 'Top Discharge' | 'Side Discharge') => void;
+  onClose: () => void;
+}> = ({ currentDischarge, catalog, onSelect, onClose }) => {
+  const [chosen, setChosen] = useState<'Top Discharge' | 'Side Discharge'>(currentDischarge);
+
+  const topModels = useMemo(
+    () =>
+      catalog.filter(
+        (c) =>
+          c.category === 'OUTDOOR_UNIT' &&
+          (c.dischargeCompatibility || c.dischargeType) !== 'Side Discharge'
+      ),
+    [catalog]
+  );
+  const sideModels = useMemo(
+    () =>
+      catalog.filter(
+        (c) =>
+          c.category === 'OUTDOOR_UNIT' &&
+          (c.dischargeCompatibility || c.dischargeType) === 'Side Discharge'
+      ),
+    [catalog]
+  );
+
+  return (
+    <div className="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4">
+      <div className="bg-white border border-slate-300 rounded-lg shadow-xl w-full max-w-2xl overflow-hidden text-xs">
+        <div className="px-4 py-3 bg-[#0B2C52] text-white flex items-center justify-between">
+          <div>
+            <h3 className="text-sm font-semibold">Outdoor Unit Selection — Discharge Type</h3>
+            <p className="text-[11px] text-blue-100">
+              Select Top Discharge or Side Discharge. Available ODU models and components update automatically.
+            </p>
+          </div>
+          <button type="button" onClick={onClose} className="text-white/80 hover:text-white">
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+
+        <div className="p-5 grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <button
+            type="button"
+            onClick={() => setChosen('Top Discharge')}
+            className={`p-4 rounded-lg border-2 text-left transition-all flex flex-col gap-3 ${
+              chosen === 'Top Discharge'
+                ? 'border-[#0052A5] bg-blue-50/70 shadow-sm'
+                : 'border-slate-200 hover:border-slate-300 bg-white'
+            }`}
+          >
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2.5">
+                <TopDischargeOduIcon size={44} />
+                <div>
+                  <div className="text-sm font-bold text-[#0B2C52]">Top Discharge</div>
+                  <div className="text-[11px] text-slate-600">VRF V Plus Modular Series</div>
+                </div>
+              </div>
+              <input
+                type="radio"
+                readOnly
+                checked={chosen === 'Top Discharge'}
+                className="w-4 h-4 accent-[#0052A5]"
+              />
+            </div>
+            <div className="text-[11px] text-slate-600 border-t border-slate-200 pt-2">
+              <div>
+                <strong>{topModels.length} ODU model(s):</strong>{' '}
+                {topModels.map((m) => m.modelNumber).join(', ') || 'Configured in Product Database'}
+              </div>
+            </div>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setChosen('Side Discharge')}
+            className={`p-4 rounded-lg border-2 text-left transition-all flex flex-col gap-3 ${
+              chosen === 'Side Discharge'
+                ? 'border-[#0052A5] bg-blue-50/70 shadow-sm'
+                : 'border-slate-200 hover:border-slate-300 bg-white'
+            }`}
+          >
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2.5">
+                <SideDischargeOduIcon size={44} />
+                <div>
+                  <div className="text-sm font-bold text-[#0B2C52]">Side Discharge</div>
+                  <div className="text-[11px] text-slate-600">VRF V S Compact Series</div>
+                </div>
+              </div>
+              <input
+                type="radio"
+                readOnly
+                checked={chosen === 'Side Discharge'}
+                className="w-4 h-4 accent-[#0052A5]"
+              />
+            </div>
+            <div className="text-[11px] text-slate-600 border-t border-slate-200 pt-2">
+              <div>
+                <strong>{sideModels.length} ODU model(s):</strong>{' '}
+                {sideModels.map((m) => m.modelNumber).join(', ') || 'Configured in Product Database'}
+              </div>
+            </div>
+          </button>
+        </div>
+
+        <div className="px-5 py-3 bg-slate-50 border-t border-slate-200 flex justify-end gap-2">
+          <button
+            type="button"
+            onClick={onClose}
+            className="px-4 py-1.5 border border-slate-300 rounded bg-white text-slate-700 hover:bg-slate-100"
+          >
+            Cancel
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              onSelect(chosen);
+              onClose();
+            }}
+            className="px-4 py-1.5 bg-[#0052A5] hover:bg-[#004185] text-white font-semibold rounded"
+          >
+            Apply {chosen}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+};
+
+/* 12. Two-Step New Project Wizard Modal (Step 1: Project Input -> Step 2: Outdoor Unit Selection) */
+export const NewProjectWizardModal: React.FC<{
+  initialDetails: ProjectDetails;
+  catalog: CatalogItem[];
+  onCreateProject: (details: ProjectDetails) => void;
+  onClose: () => void;
+}> = ({ initialDetails, catalog, onCreateProject, onClose }) => {
+  const [step, setStep] = useState<'input' | 'odu'>('input');
+  const [error, setError] = useState<string | null>(null);
+  const [draft, setDraft] = useState<ProjectDetails>(() => ({
+    ...structuredClone(initialDetails),
+    projectName: '',
+    projectNumber: '',
+    siteAddress: '',
+    projectDescription: '',
+    date: new Date().toISOString().slice(0, 10),
+    customer: { name: '', address: '', city: '', contactPerson: '', telNo: '' },
+    dealer: { name: '', address: '', city: '', contactPerson: '', telNo: '' },
+    bsl: { engineerName: '', city: '', region: '', telNo: '' },
+  }));
+
+  const topModels = useMemo(
+    () =>
+      catalog.filter(
+        (c) =>
+          c.category === 'OUTDOOR_UNIT' &&
+          (c.dischargeCompatibility || c.dischargeType) !== 'Side Discharge'
+      ),
+    [catalog]
+  );
+  const sideModels = useMemo(
+    () =>
+      catalog.filter(
+        (c) =>
+          c.category === 'OUTDOOR_UNIT' &&
+          (c.dischargeCompatibility || c.dischargeType) === 'Side Discharge'
+      ),
+    [catalog]
+  );
+
+  const handleNextToOdu = () => {
+    if (!draft.projectName.trim()) {
+      setError('Please enter a Project Name before selecting the Outdoor Unit type.');
+      return;
+    }
+    setError(null);
+    setStep('odu');
+  };
+
+  return (
+    <div className="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4">
+      <div className="bg-white border border-slate-300 rounded-lg shadow-xl w-full max-w-3xl max-h-[92vh] flex flex-col overflow-hidden text-xs">
+        <div className="px-4 py-3 bg-[#0B2C52] text-white flex items-center justify-between">
+          <div>
+            <h3 className="text-sm font-semibold">
+              {step === 'input'
+                ? 'New Project — Step 1: Customer, General, Dealer & Engineer Information'
+                : 'New Project — Step 2: Select Outdoor Unit Discharge Type'}
+            </h3>
+            <p className="text-[11px] text-blue-100">
+              {step === 'input'
+                ? 'Enter project details before selecting the VRF outdoor unit configuration.'
+                : 'Choose Top Discharge or Side Discharge to filter available models before drawing.'}
+            </p>
+          </div>
+          <button type="button" onClick={onClose} className="text-white/80 hover:text-white">
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+
+        <div className="p-5 overflow-y-auto space-y-4">
+          {error && (
+            <div className="p-2.5 bg-red-50 border border-red-200 rounded text-red-700 font-medium">
+              {error}
+            </div>
+          )}
+
+          {step === 'input' ? (
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div className="border border-slate-200 rounded p-3 space-y-2 bg-slate-50/40">
+                <div className="font-semibold text-[#0B2C52]">Customer Information</div>
+                <input
+                  type="text"
+                  placeholder="Customer Name"
+                  value={draft.customer.name}
+                  onChange={(e) =>
+                    setDraft({ ...draft, customer: { ...draft.customer, name: e.target.value } })
+                  }
+                  className="w-full border border-slate-200 rounded px-2 py-1.5 bg-white"
+                />
+                <input
+                  type="text"
+                  placeholder="Address"
+                  value={draft.customer.address}
+                  onChange={(e) =>
+                    setDraft({ ...draft, customer: { ...draft.customer, address: e.target.value } })
+                  }
+                  className="w-full border border-slate-200 rounded px-2 py-1.5 bg-white"
+                />
+                <input
+                  type="text"
+                  placeholder="City"
+                  value={draft.customer.city}
+                  onChange={(e) =>
+                    setDraft({ ...draft, customer: { ...draft.customer, city: e.target.value } })
+                  }
+                  className="w-full border border-slate-200 rounded px-2 py-1.5 bg-white"
+                />
+                <div className="grid grid-cols-2 gap-2">
+                  <input
+                    type="text"
+                    placeholder="Contact Person"
+                    value={draft.customer.contactPerson}
+                    onChange={(e) =>
+                      setDraft({
+                        ...draft,
+                        customer: { ...draft.customer, contactPerson: e.target.value },
+                      })
+                    }
+                    className="w-full border border-slate-200 rounded px-2 py-1.5 bg-white"
+                  />
+                  <input
+                    type="text"
+                    placeholder="Telephone Number"
+                    value={draft.customer.telNo}
+                    onChange={(e) =>
+                      setDraft({
+                        ...draft,
+                        customer: { ...draft.customer, telNo: e.target.value },
+                      })
+                    }
+                    className="w-full border border-slate-200 rounded px-2 py-1.5 bg-white"
+                  />
+                </div>
+              </div>
+
+              <div className="border border-slate-200 rounded p-3 space-y-2 bg-slate-50/40">
+                <div className="font-semibold text-[#0B2C52]">General Information</div>
+                <div className="grid grid-cols-2 gap-2">
+                  <div>
+                    <label className="text-[11px] text-slate-500">Date</label>
+                    <input
+                      type="date"
+                      value={draft.date}
+                      onChange={(e) => setDraft({ ...draft, date: e.target.value })}
+                      className="w-full border border-slate-200 rounded px-2 py-1 bg-white"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-[11px] text-slate-500">Project No. (Optional)</label>
+                    <input
+                      type="text"
+                      placeholder="BSL-2026-01"
+                      value={draft.projectNumber}
+                      onChange={(e) => setDraft({ ...draft, projectNumber: e.target.value })}
+                      className="w-full border border-slate-200 rounded px-2 py-1 bg-white"
+                    />
+                  </div>
+                </div>
+                <input
+                  type="text"
+                  placeholder="Project Name *"
+                  autoFocus
+                  value={draft.projectName}
+                  onChange={(e) => setDraft({ ...draft, projectName: e.target.value })}
+                  className="w-full border border-slate-300 rounded px-2 py-1.5 bg-white"
+                />
+                <input
+                  type="text"
+                  placeholder="Site Address"
+                  value={draft.siteAddress}
+                  onChange={(e) => setDraft({ ...draft, siteAddress: e.target.value })}
+                  className="w-full border border-slate-200 rounded px-2 py-1.5 bg-white"
+                />
+              </div>
+
+              <div className="border border-slate-200 rounded p-3 space-y-2 bg-slate-50/40">
+                <div className="font-semibold text-[#0B2C52]">Dealer Information</div>
+                <input
+                  type="text"
+                  placeholder="Dealer Name"
+                  value={draft.dealer.name}
+                  onChange={(e) =>
+                    setDraft({ ...draft, dealer: { ...draft.dealer, name: e.target.value } })
+                  }
+                  className="w-full border border-slate-200 rounded px-2 py-1.5 bg-white"
+                />
+                <input
+                  type="text"
+                  placeholder="Address"
+                  value={draft.dealer.address}
+                  onChange={(e) =>
+                    setDraft({ ...draft, dealer: { ...draft.dealer, address: e.target.value } })
+                  }
+                  className="w-full border border-slate-200 rounded px-2 py-1.5 bg-white"
+                />
+                <input
+                  type="text"
+                  placeholder="City"
+                  value={draft.dealer.city}
+                  onChange={(e) =>
+                    setDraft({ ...draft, dealer: { ...draft.dealer, city: e.target.value } })
+                  }
+                  className="w-full border border-slate-200 rounded px-2 py-1.5 bg-white"
+                />
+                <div className="grid grid-cols-2 gap-2">
+                  <input
+                    type="text"
+                    placeholder="Contact Person"
+                    value={draft.dealer.contactPerson}
+                    onChange={(e) =>
+                      setDraft({
+                        ...draft,
+                        dealer: { ...draft.dealer, contactPerson: e.target.value },
+                      })
+                    }
+                    className="w-full border border-slate-200 rounded px-2 py-1.5 bg-white"
+                  />
+                  <input
+                    type="text"
+                    placeholder="Telephone Number"
+                    value={draft.dealer.telNo}
+                    onChange={(e) =>
+                      setDraft({
+                        ...draft,
+                        dealer: { ...draft.dealer, telNo: e.target.value },
+                      })
+                    }
+                    className="w-full border border-slate-200 rounded px-2 py-1.5 bg-white"
+                  />
+                </div>
+              </div>
+
+              <div className="border border-slate-200 rounded p-3 space-y-2 bg-slate-50/40">
+                <div className="font-semibold text-[#0B2C52]">Engineer Information</div>
+                <input
+                  type="text"
+                  placeholder="Engineer Name"
+                  value={draft.bsl.engineerName}
+                  onChange={(e) =>
+                    setDraft({ ...draft, bsl: { ...draft.bsl, engineerName: e.target.value } })
+                  }
+                  className="w-full border border-slate-200 rounded px-2 py-1.5 bg-white"
+                />
+                <input
+                  type="text"
+                  placeholder="City"
+                  value={draft.bsl.city}
+                  onChange={(e) =>
+                    setDraft({ ...draft, bsl: { ...draft.bsl, city: e.target.value } })
+                  }
+                  className="w-full border border-slate-200 rounded px-2 py-1.5 bg-white"
+                />
+                <input
+                  type="text"
+                  placeholder="Region (North / South / East / West)"
+                  value={draft.bsl.region}
+                  onChange={(e) =>
+                    setDraft({ ...draft, bsl: { ...draft.bsl, region: e.target.value } })
+                  }
+                  className="w-full border border-slate-200 rounded px-2 py-1.5 bg-white"
+                />
+                <input
+                  type="text"
+                  placeholder="Telephone Number"
+                  value={draft.bsl.telNo}
+                  onChange={(e) =>
+                    setDraft({ ...draft, bsl: { ...draft.bsl, telNo: e.target.value } })
+                  }
+                  className="w-full border border-slate-200 rounded px-2 py-1.5 bg-white"
+                />
+              </div>
+            </div>
+          ) : (
+            <div className="space-y-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <button
+                  type="button"
+                  onClick={() => setDraft({ ...draft, dischargeType: 'Top Discharge' })}
+                  className={`p-4 rounded-lg border-2 text-left transition-all space-y-2 ${
+                    draft.dischargeType === 'Top Discharge'
+                      ? 'border-[#0052A5] bg-blue-50/70 shadow-sm'
+                      : 'border-slate-200 hover:border-slate-300 bg-white'
+                  }`}
+                >
+                  <div className="flex items-center justify-between">
+                    <div className="flex items-center gap-3">
+                      <TopDischargeOduIcon size={46} />
+                      <div>
+                        <div className="text-sm font-bold text-[#0B2C52]">Top Discharge</div>
+                        <div className="text-[11px] text-slate-600">VRF V Plus (12 HP – 40 HP+)</div>
+                      </div>
+                    </div>
+                    <input
+                      type="radio"
+                      readOnly
+                      checked={draft.dischargeType === 'Top Discharge'}
+                      className="w-4 h-4 accent-[#0052A5]"
+                    />
+                  </div>
+                  <div className="text-[11px] text-slate-600 border-t border-slate-200 pt-2">
+                    <strong>{topModels.length} ODU models:</strong>{' '}
+                    {topModels.map((m) => m.modelNumber).join(', ')}
+                  </div>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setDraft({ ...draft, dischargeType: 'Side Discharge' })}
+                  className={`p-4 rounded-lg border-2 text-left transition-all space-y-2 ${
+                    draft.dischargeType === 'Side Discharge'
+                      ? 'border-[#0052A5] bg-blue-50/70 shadow-sm'
+                      : 'border-slate-200 hover:border-slate-300 bg-white'
+                  }`}
+                >
+                  <div className="flex items-center justify-between">
+                    <div className="flex items-center gap-3">
+                      <SideDischargeOduIcon size={46} />
+                      <div>
+                        <div className="text-sm font-bold text-[#0B2C52]">Side Discharge</div>
+                        <div className="text-[11px] text-slate-600">VRF V S Series (4 HP – 16 HP)</div>
+                      </div>
+                    </div>
+                    <input
+                      type="radio"
+                      readOnly
+                      checked={draft.dischargeType === 'Side Discharge'}
+                      className="w-4 h-4 accent-[#0052A5]"
+                    />
+                  </div>
+                  <div className="text-[11px] text-slate-600 border-t border-slate-200 pt-2">
+                    <strong>{sideModels.length} ODU models:</strong>{' '}
+                    {sideModels.map((m) => m.modelNumber).join(', ')}
+                  </div>
+                </button>
+              </div>
+
+              <div className="border border-slate-200 rounded p-3 bg-slate-50/70 grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div>
+                  <label className="block font-semibold text-slate-700 mb-1">System Mode</label>
+                  <select
+                    value={draft.designCondition.systemType}
+                    onChange={(e) =>
+                      setDraft({
+                        ...draft,
+                        designCondition: {
+                          ...draft.designCondition,
+                          systemType: e.target.value as
+                            | 'Cooling Only'
+                            | 'Heat Pump'
+                            | 'Cooling and Heating',
+                        },
+                      })
+                    }
+                    className="w-full border border-slate-200 rounded px-2 py-1 bg-white"
+                  >
+                    <option value="Cooling Only">Cooling Only</option>
+                    <option value="Heat Pump">Heat Pump</option>
+                    <option value="Cooling and Heating">Cooling &amp; Heating</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block font-semibold text-slate-700 mb-1">Ambient Temp (°C)</label>
+                  <input
+                    type="number"
+                    step="0.5"
+                    value={draft.designCondition.ambientTempC}
+                    onChange={(e) =>
+                      setDraft({
+                        ...draft,
+                        designCondition: {
+                          ...draft.designCondition,
+                          ambientTempC: Number(e.target.value) || 43,
+                        },
+                      })
+                    }
+                    className="w-full border border-slate-200 rounded px-2 py-1 bg-white font-mono"
+                  />
+                </div>
+                <div>
+                  <label className="block font-semibold text-slate-700 mb-1">Indoor Temp (°C)</label>
+                  <input
+                    type="number"
+                    step="0.5"
+                    value={draft.designCondition.indoorTempC}
+                    onChange={(e) =>
+                      setDraft({
+                        ...draft,
+                        designCondition: {
+                          ...draft.designCondition,
+                          indoorTempC: Number(e.target.value) || 24,
+                        },
+                      })
+                    }
+                    className="w-full border border-slate-200 rounded px-2 py-1 bg-white font-mono"
+                  />
+                </div>
+              </div>
+            </div>
+          )}
+        </div>
+
+        <div className="px-5 py-3 bg-slate-50 border-t border-slate-200 flex justify-between items-center">
+          <div>
+            {step === 'odu' && (
+              <button
+                type="button"
+                onClick={() => setStep('input')}
+                className="px-3.5 py-1.5 border border-slate-300 rounded bg-white text-slate-700 hover:bg-slate-100"
+              >
+                ← Back to Project Input
+              </button>
+            )}
+          </div>
+          <div className="flex gap-2">
+            <button
+              type="button"
+              onClick={onClose}
+              className="px-4 py-1.5 border border-slate-300 rounded bg-white text-slate-700 hover:bg-slate-100"
+            >
+              Cancel
+            </button>
+            {step === 'input' ? (
+              <button
+                type="button"
+                onClick={handleNextToOdu}
+                className="px-4 py-1.5 bg-[#0052A5] hover:bg-[#004185] text-white font-semibold rounded"
+              >
+                Next: Outdoor Unit Selection →
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => {
+                  onCreateProject(draft);
+                  onClose();
+                }}
+                className="px-4 py-1.5 bg-[#001B6B] hover:bg-[#0B2C52] text-white font-semibold rounded"
+              >
+                Start Drawing Workspace →
+              </button>
+            )}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+};
+
+/* 13. Engineering Drawing Print Sheet Modal (Clean Print Preview via CSS @media print) */
+export const PrintDrawingModal: React.FC<{
+  project: VrfProject;
+  summary: VerificationSummary;
+  selectedSystemId: string;
+  onRecordExport?: (fileName: string, fileType: string, byteSize: number) => void;
+  onClose: () => void;
+}> = ({ project, summary, selectedSystemId, onRecordExport, onClose }) => {
+  const [printScope, setPrintScope] = useState<string>(selectedSystemId);
+  const sldSvg = useMemo(
+    () => buildSldSvgString(project, printScope),
+    [project, printScope]
+  );
+
+  return (
+    <div className="fixed inset-0 z-50 bg-slate-900/55 flex items-center justify-center p-4">
+      <div className="bg-white border border-slate-300 rounded-lg shadow-xl w-full max-w-6xl max-h-[92vh] flex flex-col overflow-hidden text-xs">
+        <div className="no-print px-4 py-3 bg-[#0B2C52] text-white flex items-center justify-between">
+          <div className="flex items-center gap-2.5">
+            <Printer className="w-4 h-4" />
+            <div>
+              <h3 className="text-sm font-semibold">Print Engineering Drawing</h3>
+              <p className="text-[11px] text-blue-100">
+                Sheet {project.drawingSettings.sheetSize} ({project.drawingSettings.orientation.toUpperCase()}) · {project.details.dischargeType}
+              </p>
+            </div>
+          </div>
+          <div className="flex items-center gap-2">
+            <select
+              value={printScope}
+              onChange={(e) => setPrintScope(e.target.value)}
+              className="bg-[#001B6B] text-white border border-white/30 rounded px-2 py-1 text-xs"
+            >
+              <option value="ALL">All Systems ({project.systems.length})</option>
+              {project.systems.map((s) => (
+                <option key={s.id} value={s.id}>
+                  Sys {s.systemNumber} — {s.name}
+                </option>
+              ))}
+            </select>
+            <button
+              type="button"
+              onClick={() => window.print()}
+              className="px-3.5 py-1.5 bg-amber-400 hover:bg-amber-300 text-slate-950 font-bold rounded inline-flex items-center gap-1.5"
+            >
+              <Printer className="w-3.5 h-3.5" />
+              Print Now
+            </button>
+            <button
+              type="button"
+              onClick={onClose}
+              className="text-white/80 hover:text-white ml-1"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+        </div>
+
+        <div id="vrf-print-sheet" className="p-5 overflow-y-auto bg-white space-y-4">
+          <div className="border-2 border-[#0B2C52] p-3 flex flex-wrap justify-between gap-4 bg-slate-50/60">
+            <div className="space-y-0.5">
+              <div className="text-sm font-bold text-[#0B2C52]">
+                BLUE STAR VRF VS — ENGINEERING DRAWING SHEET
+              </div>
+              <div>
+                <strong>Project:</strong> {project.details.projectName || '—'} ·{' '}
+                <strong>Site:</strong> {project.details.siteAddress || '—'}
+              </div>
+              <div>
+                <strong>Customer:</strong> {project.details.customer.name || '—'} ({project.details.customer.city || '—'}) ·{' '}
+                <strong>Dealer:</strong> {project.details.dealer.name || '—'}
+              </div>
+            </div>
+            <div className="text-right space-y-0.5 tabular-nums">
+              <div>
+                <strong>Discharge Type:</strong> {project.details.dischargeType}
+              </div>
+              <div>
+                <strong>Engineer:</strong> {project.details.bsl.engineerName || '—'} ({project.details.bsl.region || '—'})
+              </div>
+              <div>
+                <strong>Date:</strong> {project.details.date} · <strong>Qty Match:</strong>{' '}
+                {summary.quantityAccuracyPct.toFixed(1)}%
+              </div>
+            </div>
+          </div>
+
+          <div className="border border-slate-300 rounded p-2 bg-white">
+            <img
+              src={`data:image/svg+xml;utf8,${encodeURIComponent(sldSvg)}`}
+              alt="Printable Refrigerant Piping Diagram"
+              className="w-full h-auto"
+            />
+          </div>
+
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-[11px] tabular-nums">
+            <div className="border border-slate-300 p-2">
+              <div className="text-slate-500">VRF Systems</div>
+              <div className="font-bold font-mono text-slate-900">{summary.totalVrfSystems}</div>
+            </div>
+            <div className="border border-slate-300 p-2">
+              <div className="text-slate-500">Outdoor Units / HP</div>
+              <div className="font-bold font-mono text-slate-900">
+                {summary.totalOutdoorUnits} ({summary.totalOutdoorHp} HP)
+              </div>
+            </div>
+            <div className="border border-slate-300 p-2">
+              <div className="text-slate-500">Indoor Units / Load</div>
+              <div className="font-bold font-mono text-slate-900">
+                {summary.totalIndoorUnits} ({formatCapacity(summary.totalIndoorCapacityKw, project.uom.capacity)})
+              </div>
+            </div>
+            <div className="border border-slate-300 p-2">
+              <div className="text-slate-500">Refnets / Pipe Segments</div>
+              <div className="font-bold font-mono text-slate-900">
+                {summary.totalBranchJoints} / {project.pipes.length}
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div className="no-print px-5 py-3 bg-slate-50 border-t border-slate-200 flex justify-between items-center">
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={async () => {
+                const res = await exportDrawingPng(project, printScope);
+                onRecordExport?.(res.fileName, 'PNG', res.byteSize);
+              }}
+              className="px-3.5 py-1.5 border border-slate-300 bg-white hover:bg-slate-100 rounded font-medium inline-flex items-center gap-1.5"
+            >
+              <Download className="w-3.5 h-3.5 text-[#0052A5]" />
+              Save as PNG
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                const res = exportProjectToPdf(project, summary);
+                onRecordExport?.(res.fileName, 'PDF_COMPLETE', res.byteSize);
+              }}
+              className="px-3.5 py-1.5 border border-slate-300 bg-white hover:bg-slate-100 rounded font-medium inline-flex items-center gap-1.5"
+            >
+              <FileText className="w-3.5 h-3.5 text-[#0052A5]" />
+              Export PDF Report
+            </button>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            className="px-4 py-1.5 bg-slate-900 text-white rounded font-medium"
+          >
+            Close
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+};
+
+
+/* 11. Dedicated Outdoor Unit Selection Modal (Top Discharge vs Side Discharge) */
+export const DischargeSelectionModal: React.FC<{
+  currentDischarge: 'Top Discharge' | 'Side Discharge';
+  catalog: CatalogItem[];
+  onSelect: (dischargeType: 'Top Discharge' | 'Side Discharge') => void;
+  onClose: () => void;
+}> = ({ currentDischarge, catalog, onSelect, onClose }) => {
+  const [chosen, setChosen] = useState<'Top Discharge' | 'Side Discharge'>(currentDischarge);
+
+  const topModels = useMemo(
+    () =>
+      catalog.filter(
+        (c) =>
+          c.category === 'OUTDOOR_UNIT' &&
+          (c.dischargeCompatibility || c.dischargeType) !== 'Side Discharge'
+      ),
+    [catalog]
+  );
+  const sideModels = useMemo(
+    () =>
+      catalog.filter(
+        (c) =>
+          c.category === 'OUTDOOR_UNIT' &&
+          (c.dischargeCompatibility || c.dischargeType) === 'Side Discharge'
+      ),
+    [catalog]
+  );
+
+  return (
+    <div className="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4">
+      <div className="bg-white border border-slate-300 rounded-lg shadow-xl w-full max-w-2xl overflow-hidden text-xs">
+        <div className="px-4 py-3 bg-[#0B2C52] text-white flex items-center justify-between">
+          <div>
+            <h3 className="text-sm font-semibold">Outdoor Unit Selection — Discharge Type</h3>
+            <p className="text-[11px] text-blue-100">
+              Select Top Discharge or Side Discharge. Available ODU models and components update automatically.
+            </p>
+          </div>
+          <button type="button" onClick={onClose} className="text-white/80 hover:text-white">
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+
+        <div className="p-5 grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <button
+            type="button"
+            onClick={() => setChosen('Top Discharge')}
+            className={`p-4 rounded-lg border-2 text-left transition-all flex flex-col gap-3 ${
+              chosen === 'Top Discharge'
+                ? 'border-[#0052A5] bg-blue-50/70 shadow-sm'
+                : 'border-slate-200 hover:border-slate-300 bg-white'
+            }`}
+          >
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2.5">
+                <TopDischargeOduIcon size={44} />
+                <div>
+                  <div className="text-sm font-bold text-[#0B2C52]">Top Discharge</div>
+                  <div className="text-[11px] text-slate-600">VRF V Plus Modular Series</div>
+                </div>
+              </div>
+              <input
+                type="radio"
+                readOnly
+                checked={chosen === 'Top Discharge'}
+                className="w-4 h-4 accent-[#0052A5]"
+              />
+            </div>
+            <div className="text-[11px] text-slate-600 border-t border-slate-200 pt-2">
+              <div>
+                <strong>{topModels.length} ODU model(s):</strong>{' '}
+                {topModels.map((m) => m.modelNumber).join(', ') || 'Configured in Product Database'}
+              </div>
+            </div>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setChosen('Side Discharge')}
+            className={`p-4 rounded-lg border-2 text-left transition-all flex flex-col gap-3 ${
+              chosen === 'Side Discharge'
+                ? 'border-[#0052A5] bg-blue-50/70 shadow-sm'
+                : 'border-slate-200 hover:border-slate-300 bg-white'
+            }`}
+          >
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2.5">
+                <SideDischargeOduIcon size={44} />
+                <div>
+                  <div className="text-sm font-bold text-[#0B2C52]">Side Discharge</div>
+                  <div className="text-[11px] text-slate-600">VRF V S Compact Series</div>
+                </div>
+              </div>
+              <input
+                type="radio"
+                readOnly
+                checked={chosen === 'Side Discharge'}
+                className="w-4 h-4 accent-[#0052A5]"
+              />
+            </div>
+            <div className="text-[11px] text-slate-600 border-t border-slate-200 pt-2">
+              <div>
+                <strong>{sideModels.length} ODU model(s):</strong>{' '}
+                {sideModels.map((m) => m.modelNumber).join(', ') || 'Configured in Product Database'}
+              </div>
+            </div>
+          </button>
+        </div>
+
+        <div className="px-5 py-3 bg-slate-50 border-t border-slate-200 flex justify-end gap-2">
+          <button
+            type="button"
+            onClick={onClose}
+            className="px-4 py-1.5 border border-slate-300 rounded bg-white text-slate-700 hover:bg-slate-100"
+          >
+            Cancel
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              onSelect(chosen);
+              onClose();
+            }}
+            className="px-4 py-1.5 bg-[#0052A5] hover:bg-[#004185] text-white font-semibold rounded"
+          >
+            Apply {chosen}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+};
+
+/* 12. Two-Step New Project Wizard Modal (Step 1: Project Input -> Step 2: Outdoor Unit Selection) */
+export const NewProjectWizardModal: React.FC<{
+  initialDetails: ProjectDetails;
+  catalog: CatalogItem[];
+  onCreateProject: (details: ProjectDetails) => void;
+  onClose: () => void;
+}> = ({ initialDetails, catalog, onCreateProject, onClose }) => {
+  const [step, setStep] = useState<'input' | 'odu'>('input');
+  const [error, setError] = useState<string | null>(null);
+  const [draft, setDraft] = useState<ProjectDetails>(() => ({
+    ...structuredClone(initialDetails),
+    projectName: '',
+    projectNumber: '',
+    siteAddress: '',
+    projectDescription: '',
+    date: new Date().toISOString().slice(0, 10),
+    customer: { name: '', address: '', city: '', contactPerson: '', telNo: '' },
+    dealer: { name: '', address: '', city: '', contactPerson: '', telNo: '' },
+    bsl: { engineerName: '', city: '', region: '', telNo: '' },
+  }));
+
+  const topModels = useMemo(
+    () =>
+      catalog.filter(
+        (c) =>
+          c.category === 'OUTDOOR_UNIT' &&
+          (c.dischargeCompatibility || c.dischargeType) !== 'Side Discharge'
+      ),
+    [catalog]
+  );
+  const sideModels = useMemo(
+    () =>
+      catalog.filter(
+        (c) =>
+          c.category === 'OUTDOOR_UNIT' &&
+          (c.dischargeCompatibility || c.dischargeType) === 'Side Discharge'
+      ),
+    [catalog]
+  );
+
+  const handleNextToOdu = () => {
+    if (!draft.projectName.trim()) {
+      setError('Please enter a Project Name before selecting the Outdoor Unit type.');
+      return;
+    }
+    setError(null);
+    setStep('odu');
+  };
+
+  return (
+    <div className="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4">
+      <div className="bg-white border border-slate-300 rounded-lg shadow-xl w-full max-w-3xl max-h-[92vh] flex flex-col overflow-hidden text-xs">
+        <div className="px-4 py-3 bg-[#0B2C52] text-white flex items-center justify-between">
+          <div>
+            <h3 className="text-sm font-semibold">
+              {step === 'input'
+                ? 'New Project — Step 1: Customer, General, Dealer & Engineer Information'
+                : 'New Project — Step 2: Select Outdoor Unit Discharge Type'}
+            </h3>
+            <p className="text-[11px] text-blue-100">
+              {step === 'input'
+                ? 'Enter project details before selecting the VRF outdoor unit configuration.'
+                : 'Choose Top Discharge or Side Discharge to filter available models before drawing.'}
+            </p>
+          </div>
+          <button type="button" onClick={onClose} className="text-white/80 hover:text-white">
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+
+        <div className="p-5 overflow-y-auto space-y-4">
+          {error && (
+            <div className="p-2.5 bg-red-50 border border-red-200 rounded text-red-700 font-medium">
+              {error}
+            </div>
+          )}
+
+          {step === 'input' ? (
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div className="border border-slate-200 rounded p-3 space-y-2 bg-slate-50/40">
+                <div className="font-semibold text-[#0B2C52]">Customer Information</div>
+                <input
+                  type="text"
+                  placeholder="Customer Name"
+                  value={draft.customer.name}
+                  onChange={(e) =>
+                    setDraft({ ...draft, customer: { ...draft.customer, name: e.target.value } })
+                  }
+                  className="w-full border border-slate-200 rounded px-2 py-1.5 bg-white"
+                />
+                <input
+                  type="text"
+                  placeholder="Address"
+                  value={draft.customer.address}
+                  onChange={(e) =>
+                    setDraft({ ...draft, customer: { ...draft.customer, address: e.target.value } })
+                  }
+                  className="w-full border border-slate-200 rounded px-2 py-1.5 bg-white"
+                />
+                <input
+                  type="text"
+                  placeholder="City"
+                  value={draft.customer.city}
+                  onChange={(e) =>
+                    setDraft({ ...draft, customer: { ...draft.customer, city: e.target.value } })
+                  }
+                  className="w-full border border-slate-200 rounded px-2 py-1.5 bg-white"
+                />
+                <div className="grid grid-cols-2 gap-2">
+                  <input
+                    type="text"
+                    placeholder="Contact Person"
+                    value={draft.customer.contactPerson}
+                    onChange={(e) =>
+                      setDraft({
+                        ...draft,
+                        customer: { ...draft.customer, contactPerson: e.target.value },
+                      })
+                    }
+                    className="w-full border border-slate-200 rounded px-2 py-1.5 bg-white"
+                  />
+                  <input
+                    type="text"
+                    placeholder="Telephone Number"
+                    value={draft.customer.telNo}
+                    onChange={(e) =>
+                      setDraft({
+                        ...draft,
+                        customer: { ...draft.customer, telNo: e.target.value },
+                      })
+                    }
+                    className="w-full border border-slate-200 rounded px-2 py-1.5 bg-white"
+                  />
+                </div>
+              </div>
+
+              <div className="border border-slate-200 rounded p-3 space-y-2 bg-slate-50/40">
+                <div className="font-semibold text-[#0B2C52]">General Information</div>
+                <div className="grid grid-cols-2 gap-2">
+                  <div>
+                    <label className="text-[11px] text-slate-500">Date</label>
+                    <input
+                      type="date"
+                      value={draft.date}
+                      onChange={(e) => setDraft({ ...draft, date: e.target.value })}
+                      className="w-full border border-slate-200 rounded px-2 py-1 bg-white"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-[11px] text-slate-500">Project No. (Optional)</label>
+                    <input
+                      type="text"
+                      placeholder="BSL-2026-01"
+                      value={draft.projectNumber}
+                      onChange={(e) => setDraft({ ...draft, projectNumber: e.target.value })}
+                      className="w-full border border-slate-200 rounded px-2 py-1 bg-white"
+                    />
+                  </div>
+                </div>
+                <input
+                  type="text"
+                  placeholder="Project Name *"
+                  autoFocus
+                  value={draft.projectName}
+                  onChange={(e) => setDraft({ ...draft, projectName: e.target.value })}
+                  className="w-full border border-slate-300 rounded px-2 py-1.5 bg-white"
+                />
+                <input
+                  type="text"
+                  placeholder="Site Address"
+                  value={draft.siteAddress}
+                  onChange={(e) => setDraft({ ...draft, siteAddress: e.target.value })}
+                  className="w-full border border-slate-200 rounded px-2 py-1.5 bg-white"
+                />
+              </div>
+
+              <div className="border border-slate-200 rounded p-3 space-y-2 bg-slate-50/40">
+                <div className="font-semibold text-[#0B2C52]">Dealer Information</div>
+                <input
+                  type="text"
+                  placeholder="Dealer Name"
+                  value={draft.dealer.name}
+                  onChange={(e) =>
+                    setDraft({ ...draft, dealer: { ...draft.dealer, name: e.target.value } })
+                  }
+                  className="w-full border border-slate-200 rounded px-2 py-1.5 bg-white"
+                />
+                <input
+                  type="text"
+                  placeholder="Address"
+                  value={draft.dealer.address}
+                  onChange={(e) =>
+                    setDraft({ ...draft, dealer: { ...draft.dealer, address: e.target.value } })
+                  }
+                  className="w-full border border-slate-200 rounded px-2 py-1.5 bg-white"
+                />
+                <input
+                  type="text"
+                  placeholder="City"
+                  value={draft.dealer.city}
+                  onChange={(e) =>
+                    setDraft({ ...draft, dealer: { ...draft.dealer, city: e.target.value } })
+                  }
+                  className="w-full border border-slate-200 rounded px-2 py-1.5 bg-white"
+                />
+                <div className="grid grid-cols-2 gap-2">
+                  <input
+                    type="text"
+                    placeholder="Contact Person"
+                    value={draft.dealer.contactPerson}
+                    onChange={(e) =>
+                      setDraft({
+                        ...draft,
+                        dealer: { ...draft.dealer, contactPerson: e.target.value },
+                      })
+                    }
+                    className="w-full border border-slate-200 rounded px-2 py-1.5 bg-white"
+                  />
+                  <input
+                    type="text"
+                    placeholder="Telephone Number"
+                    value={draft.dealer.telNo}
+                    onChange={(e) =>
+                      setDraft({
+                        ...draft,
+                        dealer: { ...draft.dealer, telNo: e.target.value },
+                      })
+                    }
+                    className="w-full border border-slate-200 rounded px-2 py-1.5 bg-white"
+                  />
+                </div>
+              </div>
+
+              <div className="border border-slate-200 rounded p-3 space-y-2 bg-slate-50/40">
+                <div className="font-semibold text-[#0B2C52]">Engineer Information</div>
+                <input
+                  type="text"
+                  placeholder="Engineer Name"
+                  value={draft.bsl.engineerName}
+                  onChange={(e) =>
+                    setDraft({ ...draft, bsl: { ...draft.bsl, engineerName: e.target.value } })
+                  }
+                  className="w-full border border-slate-200 rounded px-2 py-1.5 bg-white"
+                />
+                <input
+                  type="text"
+                  placeholder="City"
+                  value={draft.bsl.city}
+                  onChange={(e) =>
+                    setDraft({ ...draft, bsl: { ...draft.bsl, city: e.target.value } })
+                  }
+                  className="w-full border border-slate-200 rounded px-2 py-1.5 bg-white"
+                />
+                <input
+                  type="text"
+                  placeholder="Region (North / South / East / West)"
+                  value={draft.bsl.region}
+                  onChange={(e) =>
+                    setDraft({ ...draft, bsl: { ...draft.bsl, region: e.target.value } })
+                  }
+                  className="w-full border border-slate-200 rounded px-2 py-1.5 bg-white"
+                />
+                <input
+                  type="text"
+                  placeholder="Telephone Number"
+                  value={draft.bsl.telNo}
+                  onChange={(e) =>
+                    setDraft({ ...draft, bsl: { ...draft.bsl, telNo: e.target.value } })
+                  }
+                  className="w-full border border-slate-200 rounded px-2 py-1.5 bg-white"
+                />
+              </div>
+            </div>
+          ) : (
+            <div className="space-y-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <button
+                  type="button"
+                  onClick={() => setDraft({ ...draft, dischargeType: 'Top Discharge' })}
+                  className={`p-4 rounded-lg border-2 text-left transition-all space-y-2 ${
+                    draft.dischargeType === 'Top Discharge'
+                      ? 'border-[#0052A5] bg-blue-50/70 shadow-sm'
+                      : 'border-slate-200 hover:border-slate-300 bg-white'
+                  }`}
+                >
+                  <div className="flex items-center justify-between">
+                    <div className="flex items-center gap-3">
+                      <TopDischargeOduIcon size={46} />
+                      <div>
+                        <div className="text-sm font-bold text-[#0B2C52]">Top Discharge</div>
+                        <div className="text-[11px] text-slate-600">VRF V Plus (12 HP – 40 HP+)</div>
+                      </div>
+                    </div>
+                    <input
+                      type="radio"
+                      readOnly
+                      checked={draft.dischargeType === 'Top Discharge'}
+                      className="w-4 h-4 accent-[#0052A5]"
+                    />
+                  </div>
+                  <div className="text-[11px] text-slate-600 border-t border-slate-200 pt-2">
+                    <strong>{topModels.length} ODU models:</strong>{' '}
+                    {topModels.map((m) => m.modelNumber).join(', ')}
+                  </div>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setDraft({ ...draft, dischargeType: 'Side Discharge' })}
+                  className={`p-4 rounded-lg border-2 text-left transition-all space-y-2 ${
+                    draft.dischargeType === 'Side Discharge'
+                      ? 'border-[#0052A5] bg-blue-50/70 shadow-sm'
+                      : 'border-slate-200 hover:border-slate-300 bg-white'
+                  }`}
+                >
+                  <div className="flex items-center justify-between">
+                    <div className="flex items-center gap-3">
+                      <SideDischargeOduIcon size={46} />
+                      <div>
+                        <div className="text-sm font-bold text-[#0B2C52]">Side Discharge</div>
+                        <div className="text-[11px] text-slate-600">VRF V S Series (4 HP – 16 HP)</div>
+                      </div>
+                    </div>
+                    <input
+                      type="radio"
+                      readOnly
+                      checked={draft.dischargeType === 'Side Discharge'}
+                      className="w-4 h-4 accent-[#0052A5]"
+                    />
+                  </div>
+                  <div className="text-[11px] text-slate-600 border-t border-slate-200 pt-2">
+                    <strong>{sideModels.length} ODU models:</strong>{' '}
+                    {sideModels.map((m) => m.modelNumber).join(', ')}
+                  </div>
+                </button>
+              </div>
+
+              <div className="border border-slate-200 rounded p-3 bg-slate-50/70 grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div>
+                  <label className="block font-semibold text-slate-700 mb-1">System Mode</label>
+                  <select
+                    value={draft.designCondition.systemType}
+                    onChange={(e) =>
+                      setDraft({
+                        ...draft,
+                        designCondition: {
+                          ...draft.designCondition,
+                          systemType: e.target.value as
+                            | 'Cooling Only'
+                            | 'Heat Pump'
+                            | 'Cooling and Heating',
+                        },
+                      })
+                    }
+                    className="w-full border border-slate-200 rounded px-2 py-1 bg-white"
+                  >
+                    <option value="Cooling Only">Cooling Only</option>
+                    <option value="Heat Pump">Heat Pump</option>
+                    <option value="Cooling and Heating">Cooling &amp; Heating</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block font-semibold text-slate-700 mb-1">Ambient Temp (°C)</label>
+                  <input
+                    type="number"
+                    step="0.5"
+                    value={draft.designCondition.ambientTempC}
+                    onChange={(e) =>
+                      setDraft({
+                        ...draft,
+                        designCondition: {
+                          ...draft.designCondition,
+                          ambientTempC: Number(e.target.value) || 43,
+                        },
+                      })
+                    }
+                    className="w-full border border-slate-200 rounded px-2 py-1 bg-white font-mono"
+                  />
+                </div>
+                <div>
+                  <label className="block font-semibold text-slate-700 mb-1">Indoor Temp (°C)</label>
+                  <input
+                    type="number"
+                    step="0.5"
+                    value={draft.designCondition.indoorTempC}
+                    onChange={(e) =>
+                      setDraft({
+                        ...draft,
+                        designCondition: {
+                          ...draft.designCondition,
+                          indoorTempC: Number(e.target.value) || 24,
+                        },
+                      })
+                    }
+                    className="w-full border border-slate-200 rounded px-2 py-1 bg-white font-mono"
+                  />
+                </div>
+              </div>
+            </div>
+          )}
+        </div>
+
+        <div className="px-5 py-3 bg-slate-50 border-t border-slate-200 flex justify-between items-center">
+          <div>
+            {step === 'odu' && (
+              <button
+                type="button"
+                onClick={() => setStep('input')}
+                className="px-3.5 py-1.5 border border-slate-300 rounded bg-white text-slate-700 hover:bg-slate-100"
+              >
+                ← Back to Project Input
+              </button>
+            )}
+          </div>
+          <div className="flex gap-2">
+            <button
+              type="button"
+              onClick={onClose}
+              className="px-4 py-1.5 border border-slate-300 rounded bg-white text-slate-700 hover:bg-slate-100"
+            >
+              Cancel
+            </button>
+            {step === 'input' ? (
+              <button
+                type="button"
+                onClick={handleNextToOdu}
+                className="px-4 py-1.5 bg-[#0052A5] hover:bg-[#004185] text-white font-semibold rounded"
+              >
+                Next: Outdoor Unit Selection →
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => {
+                  onCreateProject(draft);
+                  onClose();
+                }}
+                className="px-4 py-1.5 bg-[#001B6B] hover:bg-[#0B2C52] text-white font-semibold rounded"
+              >
+                Start Drawing Workspace →
+              </button>
+            )}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+};
+
+/* 13. Engineering Drawing Print Sheet Modal (Clean Print Preview via CSS @media print) */
+export const PrintDrawingModal: React.FC<{
+  project: VrfProject;
+  summary: VerificationSummary;
+  selectedSystemId: string;
+  onRecordExport?: (fileName: string, fileType: string, byteSize: number) => void;
+  onClose: () => void;
+}> = ({ project, summary, selectedSystemId, onRecordExport, onClose }) => {
+  const [printScope, setPrintScope] = useState<string>(selectedSystemId);
+  const sldSvg = useMemo(
+    () => buildSldSvgString(project, printScope),
+    [project, printScope]
+  );
+
+  return (
+    <div className="fixed inset-0 z-50 bg-slate-900/55 flex items-center justify-center p-4">
+      <div className="bg-white border border-slate-300 rounded-lg shadow-xl w-full max-w-6xl max-h-[92vh] flex flex-col overflow-hidden text-xs">
+        <div className="no-print px-4 py-3 bg-[#0B2C52] text-white flex items-center justify-between">
+          <div className="flex items-center gap-2.5">
+            <Printer className="w-4 h-4" />
+            <div>
+              <h3 className="text-sm font-semibold">Print Engineering Drawing</h3>
+              <p className="text-[11px] text-blue-100">
+                Sheet {project.drawingSettings.sheetSize} ({project.drawingSettings.orientation.toUpperCase()}) · {project.details.dischargeType}
+              </p>
+            </div>
+          </div>
+          <div className="flex items-center gap-2">
+            <select
+              value={printScope}
+              onChange={(e) => setPrintScope(e.target.value)}
+              className="bg-[#001B6B] text-white border border-white/30 rounded px-2 py-1 text-xs"
+            >
+              <option value="ALL">All Systems ({project.systems.length})</option>
+              {project.systems.map((s) => (
+                <option key={s.id} value={s.id}>
+                  Sys {s.systemNumber} — {s.name}
+                </option>
+              ))}
+            </select>
+            <button
+              type="button"
+              onClick={() => window.print()}
+              className="px-3.5 py-1.5 bg-amber-400 hover:bg-amber-300 text-slate-950 font-bold rounded inline-flex items-center gap-1.5"
+            >
+              <Printer className="w-3.5 h-3.5" />
+              Print Now
+            </button>
+            <button
+              type="button"
+              onClick={onClose}
+              className="text-white/80 hover:text-white ml-1"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+        </div>
+
+        <div id="vrf-print-sheet" className="p-5 overflow-y-auto bg-white space-y-4">
+          <div className="border-2 border-[#0B2C52] p-3 flex flex-wrap justify-between gap-4 bg-slate-50/60">
+            <div className="space-y-0.5">
+              <div className="text-sm font-bold text-[#0B2C52]">
+                BLUE STAR VRF VS — ENGINEERING DRAWING SHEET
+              </div>
+              <div>
+                <strong>Project:</strong> {project.details.projectName || '—'} ·{' '}
+                <strong>Site:</strong> {project.details.siteAddress || '—'}
+              </div>
+              <div>
+                <strong>Customer:</strong> {project.details.customer.name || '—'} ({project.details.customer.city || '—'}) ·{' '}
+                <strong>Dealer:</strong> {project.details.dealer.name || '—'}
+              </div>
+            </div>
+            <div className="text-right space-y-0.5 tabular-nums">
+              <div>
+                <strong>Discharge Type:</strong> {project.details.dischargeType}
+              </div>
+              <div>
+                <strong>Engineer:</strong> {project.details.bsl.engineerName || '—'} ({project.details.bsl.region || '—'})
+              </div>
+              <div>
+                <strong>Date:</strong> {project.details.date} · <strong>Qty Match:</strong>{' '}
+                {summary.quantityAccuracyPct.toFixed(1)}%
+              </div>
+            </div>
+          </div>
+
+          <div className="border border-slate-300 rounded p-2 bg-white">
+            <img
+              src={`data:image/svg+xml;utf8,${encodeURIComponent(sldSvg)}`}
+              alt="Printable Refrigerant Piping Diagram"
+              className="w-full h-auto"
+            />
+          </div>
+
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-[11px] tabular-nums">
+            <div className="border border-slate-300 p-2">
+              <div className="text-slate-500">VRF Systems</div>
+              <div className="font-bold font-mono text-slate-900">{summary.totalVrfSystems}</div>
+            </div>
+            <div className="border border-slate-300 p-2">
+              <div className="text-slate-500">Outdoor Units / HP</div>
+              <div className="font-bold font-mono text-slate-900">
+                {summary.totalOutdoorUnits} ({summary.totalOutdoorHp} HP)
+              </div>
+            </div>
+            <div className="border border-slate-300 p-2">
+              <div className="text-slate-500">Indoor Units / Load</div>
+              <div className="font-bold font-mono text-slate-900">
+                {summary.totalIndoorUnits} ({formatCapacity(summary.totalIndoorCapacityKw, project.uom.capacity)})
+              </div>
+            </div>
+            <div className="border border-slate-300 p-2">
+              <div className="text-slate-500">Refnets / Pipe Segments</div>
+              <div className="font-bold font-mono text-slate-900">
+                {summary.totalBranchJoints} / {project.pipes.length}
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div className="no-print px-5 py-3 bg-slate-50 border-t border-slate-200 flex justify-between items-center">
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={async () => {
+                const res = await exportDrawingPng(project, printScope);
+                onRecordExport?.(res.fileName, 'PNG', res.byteSize);
+              }}
+              className="px-3.5 py-1.5 border border-slate-300 bg-white hover:bg-slate-100 rounded font-medium inline-flex items-center gap-1.5"
+            >
+              <Download className="w-3.5 h-3.5 text-[#0052A5]" />
+              Save as PNG
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                const res = exportProjectToPdf(project, summary);
+                onRecordExport?.(res.fileName, 'PDF_COMPLETE', res.byteSize);
+              }}
+              className="px-3.5 py-1.5 border border-slate-300 bg-white hover:bg-slate-100 rounded font-medium inline-flex items-center gap-1.5"
+            >
+              <FileText className="w-3.5 h-3.5 text-[#0052A5]" />
+              Export PDF Report
+            </button>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            className="px-4 py-1.5 bg-slate-900 text-white rounded font-medium"
+          >
+            Close
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+};
+

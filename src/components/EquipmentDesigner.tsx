@@ -9,14 +9,18 @@ import {
   AlignVerticalDistributeCenter,
   ArrowRightLeft,
   CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
   Copy,
   GitBranch,
   Grid,
   Hand,
   Layers,
+  LayoutGrid,
   MapPin,
   MousePointer,
   Plus,
+  Printer,
   Redo2,
   RotateCw,
   Ruler,
@@ -30,6 +34,7 @@ import {
   VRF_CATALOG,
   formatCapacity,
   formatPipeLength,
+  isCatalogItemCompatibleWithDischarge,
   recommendRefnetModel,
 } from '../data/catalog';
 import {
@@ -43,7 +48,7 @@ import {
   VrfProject,
 } from '../types/vrf';
 import { computeDownstreamCapacityKw } from '../utils/verificationEngine';
-import { CAD_TOOLBAR_ITEMS, CadEquipmentSymbol } from './CadSymbols';
+import { CAD_TOOLBAR_ITEMS, ProductThumb } from './CadSymbols';
 
 interface EquipmentDesignerProps {
   project: VrfProject;
@@ -56,6 +61,9 @@ interface EquipmentDesignerProps {
   onSelectSystem: (systemId: string) => void;
   onNewSystem: () => void;
   onOpenProjectSettings: () => void;
+  onOpenDischargeSelection: () => void;
+  onPrintDrawing: () => void;
+  onAutoArrangeLayout: () => void;
   onPlaceEquipmentAt: (
     modelNumber: string,
     typeName: string,
@@ -64,7 +72,14 @@ interface EquipmentDesignerProps {
     room: string,
     x: number,
     y: number,
-    view: 'sld' | 'floor'
+    view: 'sld' | 'floor',
+    options?: {
+      capacityKwOverride?: number;
+      roomNumber?: string;
+      pipeLengthM?: number;
+      elevationM?: number;
+      connectFromEquipmentId?: string;
+    }
   ) => void;
   onUpdateEquipment: (recordId: string, patch: Partial<EquipmentItem>) => void;
   onCopyEquipment: (recordId: string) => void;
@@ -117,6 +132,9 @@ export const EquipmentDesigner: React.FC<EquipmentDesignerProps> = ({
   onSelectSystem,
   onNewSystem,
   onOpenProjectSettings,
+  onOpenDischargeSelection,
+  onPrintDrawing,
+  onAutoArrangeLayout,
   onPlaceEquipmentAt,
   onUpdateEquipment,
   onCopyEquipment,
@@ -142,7 +160,12 @@ export const EquipmentDesigner: React.FC<EquipmentDesignerProps> = ({
   onToggleSnap,
 }) => {
   const effectiveCatalog = catalog.length ? catalog : VRF_CATALOG;
+  const catalogByModel = useMemo(
+    () => new Map(effectiveCatalog.map((c) => [c.modelNumber, c])),
+    [effectiveCatalog]
+  );
 
+  const [showLeftPanel, setShowLeftPanel] = useState<boolean>(true);
   const [drawingMode, setDrawingMode] = useState<'sld' | 'floor'>(initialSubView);
   const [tool, setTool] = useState<ToolMode>({ kind: 'select' });
   const [activeFloor, setActiveFloor] = useState<string>('ALL');
@@ -154,7 +177,7 @@ export const EquipmentDesigner: React.FC<EquipmentDesignerProps> = ({
     px: number;
     py: number;
   } | null>(null);
-  const [inspectorWidth, setInspectorWidth] = useState<number>(330);
+  const [inspectorWidth, setInspectorWidth] = useState<number>(315);
   const [resizingPanel, setResizingPanel] = useState<boolean>(false);
 
   // Multi-selection & clipboard
@@ -214,8 +237,43 @@ export const EquipmentDesigner: React.FC<EquipmentDesignerProps> = ({
     origins: { recordId: string; x: number; y: number }[];
   } | null>(null);
 
-  const [defaultFloor] = useState<string>('Floor 1');
-  const [defaultRoom] = useState<string>('Zone A');
+  const [defaultFloor, setDefaultFloor] = useState<string>('Floor 1');
+  const [defaultRoom, setDefaultRoom] = useState<string>('Zone A');
+
+  // Pending Equipment Placement Dialog (asks TR, Location & Meters when placing products)
+  const [pendingPlacement, setPendingPlacement] = useState<{
+    category: string;
+    modelNumber: string;
+    typeName: string;
+    label: string;
+    x: number;
+    y: number;
+    view: 'sld' | 'floor';
+    capacityTr: string;
+    capacityKw: number;
+    floor: string;
+    room: string;
+    roomNumber: string;
+    pipeLengthM: string;
+    elevationM: string;
+    connectFromEquipmentId: string;
+  } | null>(null);
+
+  // Pending Pipe Connection Dialog (Piping Data: Actual Pipe Length, Elbows, Right/Left)
+  const [pendingPipe, setPendingPipe] = useState<{
+    systemId: string;
+    fromEquipmentId: string;
+    toEquipmentId: string;
+    pipeType: PipeType;
+    diameterMm: number;
+    gasDiameterMm: number;
+    lengthM: string;
+    lengthSource: 'manual' | 'calibrated';
+    elevationM: string;
+    elbowCount: string;
+    branchDirection: 'Right' | 'Left';
+    waypoints: { x: number; y: number }[];
+  } | null>(null);
 
   const canvasViewportRef = useRef<HTMLDivElement>(null);
 
@@ -285,6 +343,8 @@ export const EquipmentDesigner: React.FC<EquipmentDesignerProps> = ({
         setDimStart(null);
         setMarquee(null);
         setShowChangeOduPicker(false);
+        setPendingPlacement(null);
+        setPendingPipe(null);
       }
     };
     window.addEventListener('keydown', onKey);
@@ -403,6 +463,53 @@ export const EquipmentDesigner: React.FC<EquipmentDesignerProps> = ({
       : { x: Math.round(rawX), y: Math.round(rawY) };
   };
 
+  const openPlacementDialog = (
+    payload: {
+      category: string;
+      modelNumber: string;
+      typeName: string;
+      label: string;
+    },
+    x: number,
+    y: number,
+    view: 'sld' | 'floor'
+  ) => {
+    const matched =
+      effectiveCatalog.find((c) => c.modelNumber === payload.modelNumber) ||
+      effectiveCatalog.find(
+        (c) => c.category === payload.category && c.type === payload.typeName
+      ) ||
+      effectiveCatalog.find((c) => c.category === payload.category);
+    const modelNum = matched?.modelNumber || payload.modelNumber;
+    const capKw = matched?.capacityKw ?? 0;
+    const capTr = capKw > 0 ? (capKw / 3.517).toFixed(2) : '0';
+    const isOdu = payload.category === 'OUTDOOR_UNIT';
+    const sysNodes = project.equipment.filter(
+      (eq) =>
+        eq.systemId === activeSystemId &&
+        (eq.category === 'OUTDOOR_UNIT' || eq.category === 'REFRIGERANT_ACCESSORY')
+    );
+    const defaultParent = !isOdu && sysNodes.length > 0 ? sysNodes[sysNodes.length - 1].equipmentId : '';
+
+    setPendingPlacement({
+      category: payload.category,
+      modelNumber: modelNum,
+      typeName: matched?.type || payload.typeName,
+      label: payload.label,
+      x: Math.max(20, x),
+      y: Math.max(20, y),
+      view,
+      capacityTr: capTr,
+      capacityKw: capKw,
+      floor: isOdu ? 'Terrace' : defaultFloor,
+      room: isOdu ? 'ODU Deck' : defaultRoom,
+      roomNumber: '',
+      pipeLengthM: isOdu ? '0' : '12',
+      elevationM: '0',
+      connectFromEquipmentId: defaultParent,
+    });
+  };
+
   const handleCanvasClick = (e: React.MouseEvent<HTMLDivElement>) => {
     if (justFinishedMarqueeRef.current) {
       justFinishedMarqueeRef.current = false;
@@ -411,19 +518,17 @@ export const EquipmentDesigner: React.FC<EquipmentDesignerProps> = ({
 
     if (tool.kind === 'place_equipment') {
       const { x, y } = toCanvasCoords(e.clientX, e.clientY);
-      onPlaceEquipmentAt(
-        tool.modelNumber,
-        tool.typeName,
-        activeSystemId,
-        defaultFloor,
-        defaultRoom,
-        Math.max(20, x - 62),
-        Math.max(20, y - 26),
+      openPlacementDialog(
+        {
+          category: tool.category,
+          modelNumber: tool.modelNumber,
+          typeName: tool.typeName,
+          label: tool.label,
+        },
+        x - 62,
+        y - 26,
         drawingMode
       );
-      if (!keepToolActive) {
-        setTool({ kind: 'select' });
-      }
       return;
     }
 
@@ -555,26 +660,26 @@ export const EquipmentDesigner: React.FC<EquipmentDesignerProps> = ({
       pixelLen += Math.hypot(allPts[i].x - allPts[i - 1].x, allPts[i].y - allPts[i - 1].y);
     }
     const scale = project.drawingSettings.scalePxPerMeter;
-    const initialLenM = scale ? Number((pixelLen / scale).toFixed(2)) : 12.0;
+    const initialLenM = scale
+      ? Number((pixelLen / scale).toFixed(2))
+      : item.pipeLengthM !== undefined && item.pipeLengthM > 0
+      ? item.pipeLengthM
+      : 12.0;
 
-    const newPipeId = `PIPE-${String(project.pipes.length + 1).padStart(3, '0')}`;
-    onAddPipe({
-      pipeId: newPipeId,
+    setPendingPipe({
       systemId: item.systemId,
-      pipeType: tool.pipeType,
       fromEquipmentId: fromItem.equipmentId,
       toEquipmentId: item.equipmentId,
+      pipeType: tool.pipeType,
       diameterMm: item.category === 'INDOOR_UNIT' && item.capacityKw <= 5.6 ? 6.4 : 9.5,
       gasDiameterMm: item.category === 'INDOOR_UNIT' && item.capacityKw <= 5.6 ? 12.7 : 15.9,
-      lengthM: initialLenM,
+      lengthM: String(initialLenM),
       lengthSource: scale ? 'calibrated' : 'manual',
-      elevationM: 0,
-      insulationSpec: '19mm Nitrile Rubber',
+      elevationM: String(item.elevationM ?? 0),
+      elbowCount: '0',
+      branchDirection: 'Right',
       waypoints: pipeWaypoints,
     });
-    setSelectedPipeId(newPipeId);
-    onSelectHighlight(null);
-    setSelectedRecordIds([]);
     setPipeDraftStart(null);
     setPipeWaypoints([]);
     setPipeWarning(null);
@@ -727,23 +832,36 @@ export const EquipmentDesigner: React.FC<EquipmentDesignerProps> = ({
     (s) => s.systemId === activeSystem?.id
   );
 
-  // Available catalog models matching active placement tool
+  // Available catalog models matching active placement tool & active discharge type
   const placementCompatibleModels = useMemo(() => {
     if (tool.kind !== 'place_equipment') return [];
-    const list = effectiveCatalog.filter(
+    const byDischarge = effectiveCatalog.filter((c) =>
+      isCatalogItemCompatibleWithDischarge(c, project.details.dischargeType)
+    );
+    const list = byDischarge.filter(
       (c) =>
         c.category === tool.category &&
-        (c.type === tool.typeName || tool.category === 'OUTDOOR_UNIT' || tool.category === 'REFRIGERANT_ACCESSORY')
+        (c.type === tool.typeName ||
+          tool.category === 'OUTDOOR_UNIT' ||
+          tool.category === 'REFRIGERANT_ACCESSORY')
     );
-    return list.length > 0
-      ? list
+    if (list.length > 0) return list;
+    const catFallback = byDischarge.filter((c) => c.category === tool.category);
+    return catFallback.length > 0
+      ? catFallback
       : effectiveCatalog.filter((c) => c.category === tool.category);
-  }, [tool, effectiveCatalog]);
+  }, [tool, effectiveCatalog, project.details.dischargeType]);
 
-  const oduCatalogModels = useMemo(
-    () => effectiveCatalog.filter((c) => c.category === 'OUTDOOR_UNIT'),
-    [effectiveCatalog]
-  );
+  const oduCatalogModels = useMemo(() => {
+    const filtered = effectiveCatalog.filter(
+      (c) =>
+        c.category === 'OUTDOOR_UNIT' &&
+        isCatalogItemCompatibleWithDischarge(c, project.details.dischargeType)
+    );
+    return filtered.length > 0
+      ? filtered
+      : effectiveCatalog.filter((c) => c.category === 'OUTDOOR_UNIT');
+  }, [effectiveCatalog, project.details.dischargeType]);
 
   const selectedPipeCatalogMatch = useMemo(() => {
     if (!selectedItem) return undefined;
@@ -751,146 +869,162 @@ export const EquipmentDesigner: React.FC<EquipmentDesignerProps> = ({
   }, [selectedItem, effectiveCatalog]);
 
   return (
-    <div className="space-y-2.5">
-      {/* Compact Project Information Banner */}
-      <div className="bg-white border border-slate-200 rounded-md px-3.5 py-2 flex flex-wrap items-center justify-between gap-3 text-xs">
-        <div className="flex flex-wrap items-center gap-4">
-          <button
-            type="button"
-            onClick={onOpenProjectSettings}
-            className="font-semibold text-[#0B2C52] hover:underline text-left"
-          >
-            {project.details.projectName}
-          </button>
-          <span className="text-slate-500">
-            Customer: <strong className="text-slate-800">{project.details.customer.name || '—'}</strong>
-          </span>
-          <span className="text-slate-500">
-            Mode: <strong className="text-slate-800">{activeSystem?.systemMode || project.details.designCondition.systemType}</strong>
-          </span>
-          <span className="text-slate-500">
-            Config: <strong className="text-slate-800">{project.details.dischargeType}</strong>
-          </span>
-        </div>
-        <div className="text-[11px] text-slate-500 tabular-nums">
-          Engineer: <strong className="text-slate-800">{project.details.bsl.engineerName || '—'}</strong> · Date:{' '}
-          <strong className="text-slate-800">{project.details.date}</strong>
-        </div>
-      </div>
-
-      {/* Dark Blue CAD Equipment & Pipe Palette */}
-      <div className="bg-[#0B2C52] text-white rounded-lg border border-[#07203D] shadow-sm overflow-visible relative">
-        <div className="px-3 py-2 flex items-center gap-1.5 overflow-x-auto border-b border-white/15">
-          {/* Prominent Change ODU + Diversity Block (Matching Reference Pic 8) */}
-          <div className="relative shrink-0 flex items-center gap-1.5 pr-2 border-r border-white/20">
-            <button
-              type="button"
-              draggable
-              onDragStart={(e) => {
-                const defaultOdu = oduCatalogModels[0];
-                const payload = {
-                  category: 'OUTDOOR_UNIT',
-                  modelNumber: defaultOdu?.modelNumber || 'IVRFB-20 TCN',
-                  typeName: defaultOdu?.type || 'Individual Outdoor Unit',
-                  label: `${defaultOdu?.modelNumber || 'ODU'}`,
-                };
-                draggingPaletteToolRef.current = payload;
-                e.dataTransfer.setData('application/vrf-tool', JSON.stringify(payload));
-                e.dataTransfer.effectAllowed = 'copy';
-              }}
-              onDragEnd={() => {
-                draggingPaletteToolRef.current = null;
-                setDropPreview(null);
-              }}
-              onClick={() => setShowChangeOduPicker((v) => !v)}
-              className="px-2.5 py-2 rounded bg-amber-400 hover:bg-amber-300 text-slate-950 font-bold text-[11px] leading-tight text-center min-w-[64px] shadow-sm cursor-grab active:cursor-grabbing"
-              title="Click to choose ODU model, or drag directly onto canvas"
-            >
-              Change
-              <br />
-              ODU
-            </button>
-            <div className="bg-[#082240] border border-white/20 rounded px-2 py-1 text-center min-w-[64px]">
-              <div className="text-[9px] text-sky-200 uppercase">Diversity</div>
-              <div className="font-mono text-xs font-bold text-white tabular-nums">
-                {activeSysSummary ? `${activeSysSummary.connectedRatioPct.toFixed(0)}%` : '0%'}
-              </div>
-            </div>
-          </div>
-
-          {CAD_TOOLBAR_ITEMS.filter((i) => i.id !== 'odu').map((item) => {
-            const isActive =
-              (item.category === 'PIPE' && tool.kind === 'draw_pipe') ||
-              (item.category !== 'PIPE' &&
-                tool.kind === 'place_equipment' &&
-                tool.typeName === item.typeName);
-            const firstMatch =
-              item.category !== 'PIPE'
-                ? effectiveCatalog.find(
-                    (c) => c.category === item.category && c.type === item.typeName
-                  ) || effectiveCatalog.find((c) => c.modelNumber === item.defaultModel)
-                : undefined;
-
-            return (
+    <div className="space-y-2">
+      {/* Classic Blue Star VRF VS Dark Navy CAD Equipment & Pipe Toolbar (Screenshot 8) */}
+      <div className="bg-[#001B6B] text-white rounded-md border border-[#00124A] shadow-sm overflow-visible relative">
+        <div className="px-2.5 py-1.5 flex items-center justify-between gap-2 border-b border-white/15">
+          <div className="flex items-center gap-1.5 overflow-x-auto min-w-0 flex-1">
+            {/* Amber Change ODU + White Diversity Box */}
+            <div className="relative shrink-0 flex items-center gap-2 pr-2 border-r border-white/25">
               <button
-                key={item.id}
                 type="button"
-                draggable={item.category !== 'PIPE'}
+                draggable
                 onDragStart={(e) => {
-                  if (item.category === 'PIPE') return;
+                  const defaultOdu = oduCatalogModels[0];
                   const payload = {
-                    category: item.category,
-                    modelNumber: firstMatch?.modelNumber || item.defaultModel,
-                    typeName: item.typeName,
-                    label: item.label,
+                    category: 'OUTDOOR_UNIT',
+                    modelNumber: defaultOdu?.modelNumber || 'IVRFB-20 TCN',
+                    typeName: defaultOdu?.type || 'Individual Outdoor Unit',
+                    label: `${defaultOdu?.modelNumber || 'ODU'}`,
                   };
                   draggingPaletteToolRef.current = payload;
                   e.dataTransfer.setData('application/vrf-tool', JSON.stringify(payload));
                   e.dataTransfer.effectAllowed = 'copy';
-                  setShowChangeOduPicker(false);
                 }}
                 onDragEnd={() => {
                   draggingPaletteToolRef.current = null;
                   setDropPreview(null);
                 }}
-                onClick={() => {
-                  setShowChangeOduPicker(false);
-                  if (item.category === 'PIPE') {
-                    setTool({ kind: 'draw_pipe', pipeType: 'Liquid' });
-                    setPipeDraftStart(null);
-                    setPipeWaypoints([]);
-                  } else {
-                    setTool({
-                      kind: 'place_equipment',
+                onClick={() => setShowChangeOduPicker((v) => !v)}
+                className="px-2.5 py-2 rounded bg-amber-400 hover:bg-amber-300 text-slate-950 font-bold text-[11px] leading-tight text-center min-w-[60px] border border-amber-500 shadow-sm cursor-grab active:cursor-grabbing"
+                title="Click to choose ODU model, or drag directly onto canvas"
+              >
+                Change
+                <br />
+                ODU
+              </button>
+              <div className="text-center min-w-[54px]">
+                <div className="text-[10px] font-semibold text-white mb-0.5">Diversity</div>
+                <div className="flex items-center justify-center gap-1">
+                  <span className="bg-white text-slate-900 font-mono text-xs font-bold px-2 py-0.5 rounded-sm min-w-[42px] tabular-nums">
+                    {activeSysSummary ? activeSysSummary.connectedRatioPct.toFixed(0) : '0'}
+                  </span>
+                  <span className="text-xs font-bold text-white">%</span>
+                </div>
+              </div>
+            </div>
+
+            {CAD_TOOLBAR_ITEMS.filter((i) => i.id !== 'odu').map((item) => {
+              const isActive =
+                (item.category === 'PIPE' && tool.kind === 'draw_pipe') ||
+                (item.category !== 'PIPE' &&
+                  tool.kind === 'place_equipment' &&
+                  tool.typeName === item.typeName);
+              const firstMatch =
+                item.category !== 'PIPE'
+                  ? effectiveCatalog.find(
+                      (c) =>
+                        c.category === item.category &&
+                        c.type === item.typeName &&
+                        isCatalogItemCompatibleWithDischarge(c, project.details.dischargeType)
+                    ) ||
+                    effectiveCatalog.find(
+                      (c) => c.category === item.category && c.type === item.typeName
+                    ) ||
+                    effectiveCatalog.find((c) => c.modelNumber === item.defaultModel)
+                  : undefined;
+
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  draggable={item.category !== 'PIPE'}
+                  onDragStart={(e) => {
+                    if (item.category === 'PIPE') return;
+                    const payload = {
                       category: item.category,
                       modelNumber: firstMatch?.modelNumber || item.defaultModel,
                       typeName: item.typeName,
                       label: item.label,
-                    });
+                    };
+                    draggingPaletteToolRef.current = payload;
+                    e.dataTransfer.setData('application/vrf-tool', JSON.stringify(payload));
+                    e.dataTransfer.effectAllowed = 'copy';
+                    setShowChangeOduPicker(false);
+                  }}
+                  onDragEnd={() => {
+                    draggingPaletteToolRef.current = null;
+                    setDropPreview(null);
+                  }}
+                  onClick={() => {
+                    setShowChangeOduPicker(false);
+                    if (item.category === 'PIPE') {
+                      setTool({ kind: 'draw_pipe', pipeType: 'Liquid' });
+                      setPipeDraftStart(null);
+                      setPipeWaypoints([]);
+                    } else {
+                      setTool({
+                        kind: 'place_equipment',
+                        category: item.category,
+                        modelNumber: firstMatch?.modelNumber || item.defaultModel,
+                        typeName: item.typeName,
+                        label: item.label,
+                      });
+                    }
+                  }}
+                  title={
+                    item.category === 'PIPE'
+                      ? `${item.label} — Click or drag between units to connect pipe`
+                      : `${item.label} — Drag onto canvas OR click to inspect specs & place`
                   }
-                }}
-                title={
-                  item.category === 'PIPE'
-                    ? `${item.label} — Click or drag between units to connect pipe`
-                    : `${item.label} — Drag onto canvas OR click then click canvas to place`
-                }
-                className={`flex flex-col items-center justify-center px-2 py-1.5 rounded min-w-[56px] shrink-0 transition-colors ${
-                  item.category !== 'PIPE' ? 'cursor-grab active:cursor-grabbing' : ''
-                } ${
-                  isActive
-                    ? 'bg-sky-500 text-white ring-2 ring-white'
-                    : 'bg-white/10 hover:bg-white/20 text-white'
-                }`}
-              >
-                <div className="bg-white rounded p-0.5 mb-1">
-                  <CadEquipmentSymbol type={item.typeName} category={item.category} size={22} />
-                </div>
-                <span className="text-[10px] font-medium whitespace-nowrap">
-                  {item.shortLabel}
-                </span>
-              </button>
-            );
-          })}
+                  className={`flex flex-col items-center justify-center px-1.5 py-1 rounded min-w-[48px] shrink-0 transition-colors ${
+                    item.category !== 'PIPE' ? 'cursor-grab active:cursor-grabbing' : ''
+                  } ${
+                    isActive
+                      ? 'bg-sky-500 text-white ring-2 ring-amber-300'
+                      : 'hover:bg-white/15 text-white'
+                  }`}
+                >
+                  <div className="bg-white border border-slate-300 rounded-sm p-0.5 mb-0.5 shadow-xs">
+                    <ProductThumb
+                      type={item.typeName}
+                      category={item.category}
+                      imageDataUrl={firstMatch?.imageDataUrl}
+                      size={22}
+                    />
+                  </div>
+                  <span className="text-[10px] font-medium whitespace-nowrap leading-tight">
+                    {item.shortLabel}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+
+          {/* Right-hand 3-Line Piping Telemetry Box (Matching Screenshot 8) */}
+          {activeSystem && (
+            <div className="hidden lg:block shrink-0 border border-white/70 bg-[#001452] px-2.5 py-1 text-[11px] font-mono leading-snug tabular-nums min-w-[205px]">
+              <div className="flex justify-between gap-3">
+                <span className="text-sky-100">Total Piping Len :</span>
+                <strong className="text-white">{activeSystem.pipingLimits.totalPipingMaxM}m</strong>
+              </div>
+              <div className="flex justify-between gap-3">
+                <span className="text-sky-100">Used Piping Len :</span>
+                <strong className="text-white">{activeSystem.pipingActuals.totalPipingM.toFixed(1)}m</strong>
+              </div>
+              <div className="flex justify-between gap-3">
+                <span className="text-sky-100">Remaining Piping Len :</span>
+                <strong className="text-white">
+                  {Math.max(
+                    0,
+                    activeSystem.pipingLimits.totalPipingMaxM -
+                      activeSystem.pipingActuals.totalPipingM
+                  ).toFixed(1)}
+                  m
+                </strong>
+              </div>
+            </div>
+          )}
         </div>
 
         {/* Change / Place ODU Picker Popover */}
@@ -1181,29 +1315,102 @@ export const EquipmentDesigner: React.FC<EquipmentDesignerProps> = ({
             </button>
           </div>
 
-          {activeSystem && activeSysSummary && (
-            <div className="flex items-center gap-3.5 text-[11px] font-mono tabular-nums">
-              <span>
-                Limit: <strong>{activeSystem.pipingLimits.totalPipingMaxM}m</strong>
-              </span>
-              <span>
-                Used: <strong>{activeSystem.pipingActuals.totalPipingM.toFixed(1)}m</strong>
-              </span>
-              <span>
-                Rem:{' '}
-                <strong>
-                  {Math.max(
-                    0,
-                    activeSystem.pipingLimits.totalPipingMaxM -
-                      activeSystem.pipingActuals.totalPipingM
-                  ).toFixed(1)}
-                  m
-                </strong>
-              </span>
-            </div>
-          )}
+          <div className="flex items-center gap-2 text-[11px] font-mono text-sky-200 tabular-nums">
+            <span>
+              Mode: <strong className="text-white">{activeSystem?.systemMode || project.details.designCondition.systemType}</strong>
+            </span>
+            <button
+              type="button"
+              onClick={onOpenDischargeSelection}
+              className="px-2 py-0.5 rounded bg-white/10 hover:bg-white/20 text-white border border-white/25"
+              title="Switch Top Discharge / Side Discharge Outdoor Unit Lineup"
+            >
+              {project.details.dischargeType}
+            </button>
+          </div>
         </div>
       </div>
+
+      {/* Category Product Spec & Drag Strip when an HVAC Product Tool is active */}
+      {tool.kind === 'place_equipment' && placementCompatibleModels.length > 0 && (
+        <div className="bg-white border border-slate-200 rounded-md px-3 py-2 flex items-center gap-3 overflow-x-auto text-xs">
+          <div className="shrink-0 flex items-center gap-2 pr-3 border-r border-slate-200">
+            <div className="p-1 bg-slate-50 border border-slate-200 rounded">
+              <ProductThumb
+                type={tool.typeName}
+                category={tool.category}
+                imageDataUrl={catalogByModel.get(tool.modelNumber)?.imageDataUrl}
+                size={32}
+              />
+            </div>
+            <div>
+              <div className="font-bold text-[#0B2C52]">{tool.label}</div>
+              <div className="text-[10.5px] text-slate-500">
+                {placementCompatibleModels.length} model(s) · {project.details.dischargeType}
+              </div>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2 overflow-x-auto py-0.5">
+            {placementCompatibleModels.map((m) => {
+              const selectedModel = m.modelNumber === tool.modelNumber;
+              return (
+                <div
+                  key={m.modelNumber}
+                  draggable
+                  onDragStart={(e) => {
+                    const payload = {
+                      category: m.category,
+                      modelNumber: m.modelNumber,
+                      typeName: m.type,
+                      label: tool.label,
+                    };
+                    draggingPaletteToolRef.current = payload;
+                    e.dataTransfer.setData('application/vrf-tool', JSON.stringify(payload));
+                    e.dataTransfer.effectAllowed = 'copy';
+                  }}
+                  onDragEnd={() => {
+                    draggingPaletteToolRef.current = null;
+                    setDropPreview(null);
+                  }}
+                  onClick={() =>
+                    setTool({
+                      ...tool,
+                      modelNumber: m.modelNumber,
+                      typeName: m.type,
+                    })
+                  }
+                  title="Click to select or drag directly onto canvas"
+                  className={`shrink-0 px-2.5 py-1.5 rounded border cursor-grab active:cursor-grabbing transition-colors min-w-[165px] ${
+                    selectedModel
+                      ? 'border-[#0052A5] bg-blue-50/70'
+                      : 'border-slate-200 bg-slate-50/50 hover:border-slate-300'
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-mono font-bold text-slate-900 text-[11px]">
+                      {m.modelNumber}
+                    </span>
+                    <span className="text-[10.5px] font-semibold text-[#0052A5] tabular-nums">
+                      {m.capacityKw > 0
+                        ? formatCapacity(m.capacityKw, project.uom.capacity)
+                        : m.supportedCapacityMaxKw
+                        ? `≤${m.supportedCapacityMaxKw}kW`
+                        : m.type}
+                    </span>
+                  </div>
+                  <div className="text-[10px] text-slate-500 truncate mt-0.5">
+                    {m.dimensionsMm ? `Dim: ${m.dimensionsMm}mm` : m.electricalSpec || m.description}
+                    {m.nominalPipeLiquidMm && m.nominalPipeGasMm
+                      ? ` · Ø${m.nominalPipeLiquidMm}/${m.nominalPipeGasMm}`
+                      : ''}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
 
       {/* Multi-Select Alignment Bar */}
       {selectedRecordIds.length >= 2 && (
@@ -1335,8 +1542,196 @@ export const EquipmentDesigner: React.FC<EquipmentDesignerProps> = ({
         </div>
       )}
 
-      {/* Main Split: White CAD Workspace + Resizable Properties Inspector */}
+      {/* Main Split: Collapsible Left Project Panel + White CAD Workspace + Resizable Properties Inspector */}
       <div className="flex flex-col lg:flex-row gap-0 items-stretch bg-white border border-slate-200 rounded-lg overflow-hidden">
+        {/* Left-Side Project Panel (Collapsible) */}
+        {showLeftPanel ? (
+          <aside className="hidden lg:flex w-64 shrink-0 border-r border-slate-200 bg-slate-50/70 flex-col max-h-[650px]">
+            <div className="px-3 py-2 bg-[#0B2C52] text-white flex items-center justify-between text-xs">
+              <span className="font-semibold">Project Panel</span>
+              <button
+                type="button"
+                onClick={() => setShowLeftPanel(false)}
+                className="text-white/80 hover:text-white"
+                title="Collapse Project Panel"
+              >
+                <ChevronLeft className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="p-3 overflow-y-auto flex-1 space-y-3 text-xs">
+              {/* Project Summary */}
+              <div className="bg-white border border-slate-200 rounded p-2.5 space-y-1">
+                <div className="font-bold text-slate-900 truncate" title={project.details.projectName}>
+                  {project.details.projectName || 'Untitled Project'}
+                </div>
+                <div className="text-[11px] text-slate-600 truncate">
+                  Customer: {project.details.customer.name || '—'}
+                </div>
+                <div className="text-[11px] text-slate-500 truncate">
+                  Engineer: {project.details.bsl.engineerName || '—'} · {project.details.date}
+                </div>
+                <button
+                  type="button"
+                  onClick={onOpenProjectSettings}
+                  className="text-[11px] text-[#0052A5] hover:underline font-medium pt-0.5"
+                >
+                  Edit Customer &amp; Project Info
+                </button>
+              </div>
+
+              {/* Active Outdoor Unit Discharge Type */}
+              <div className="bg-white border border-slate-200 rounded p-2.5 space-y-1.5">
+                <div className="text-[10.5px] font-semibold uppercase tracking-wide text-slate-500">
+                  Outdoor Unit Type
+                </div>
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-semibold text-[#0B2C52]">{project.details.dischargeType}</span>
+                  <button
+                    type="button"
+                    onClick={onOpenDischargeSelection}
+                    className="px-2 py-0.5 text-[11px] border border-[#0052A5] text-[#0052A5] hover:bg-blue-50 rounded font-medium"
+                  >
+                    Switch
+                  </button>
+                </div>
+              </div>
+
+              {/* VRF Systems Tree */}
+              <div className="space-y-1">
+                <div className="flex items-center justify-between">
+                  <span className="text-[10.5px] font-semibold uppercase tracking-wide text-slate-500">
+                    VRF Systems ({project.systems.length})
+                  </span>
+                  <button
+                    type="button"
+                    onClick={onNewSystem}
+                    className="text-[11px] text-[#0052A5] hover:underline font-medium inline-flex items-center gap-0.5"
+                  >
+                    <Plus className="w-3 h-3" />
+                    Add
+                  </button>
+                </div>
+                <div className="space-y-1">
+                  {project.systems.map((sys) => {
+                    const sysCap = summary.systemCapacities.find((s) => s.systemId === sys.id);
+                    const active = selectedSystemId === sys.id;
+                    return (
+                      <button
+                        key={sys.id}
+                        type="button"
+                        onClick={() => onSelectSystem(sys.id)}
+                        className={`w-full text-left px-2.5 py-1.5 rounded border transition-colors ${
+                          active
+                            ? 'bg-[#0052A5] text-white border-[#0052A5]'
+                            : 'bg-white text-slate-800 border-slate-200 hover:bg-slate-100'
+                        }`}
+                      >
+                        <div className="flex items-center justify-between font-medium">
+                          <span>Sys {sys.systemNumber} — {sys.name}</span>
+                        </div>
+                        <div
+                          className={`text-[10px] tabular-nums ${
+                            active ? 'text-blue-100' : 'text-slate-500'
+                          }`}
+                        >
+                          {sysCap
+                            ? `${sysCap.totalOutdoorHp} HP · ${sysCap.indoorCount} IDUs · ${sysCap.connectedRatioPct.toFixed(0)}%`
+                            : sys.systemMode}
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Active Component List */}
+              <div className="space-y-1">
+                <div className="text-[10.5px] font-semibold uppercase tracking-wide text-slate-500">
+                  Drawing Components ({visibleEquipment.length})
+                </div>
+                {visibleEquipment.length === 0 ? (
+                  <div className="text-[11px] text-slate-400 italic py-2">
+                    No equipment placed yet. Select or drag a tool above.
+                  </div>
+                ) : (
+                  <div className="space-y-1 max-h-48 overflow-y-auto pr-0.5">
+                    {visibleEquipment.map((eq) => {
+                      const isSel = highlightedRecordId === eq.recordId;
+                      return (
+                        <div
+                          key={eq.recordId}
+                          className={`px-2 py-1 rounded border flex items-center justify-between gap-1.5 text-[11px] ${
+                            isSel
+                              ? 'border-[#0052A5] bg-blue-50'
+                              : 'border-slate-200 bg-white hover:bg-slate-50'
+                          }`}
+                        >
+                          <button
+                            type="button"
+                            onClick={() => {
+                              onSelectHighlight(eq.recordId);
+                              setSelectedRecordIds([eq.recordId]);
+                              setSelectedPipeId(null);
+                            }}
+                            className="flex-1 text-left min-w-0"
+                          >
+                            <div className="font-mono font-semibold text-slate-900 truncate">
+                              {eq.equipmentId} · {eq.modelNumber}
+                            </div>
+                            <div className="text-[10px] text-slate-500 truncate">
+                              {eq.floor} / {eq.room}
+                              {eq.capacityKw > 0 ? ` · ${(eq.capacityKw / 3.517).toFixed(1)}TR` : ''}
+                            </div>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => onDeleteEquipment(eq.recordId)}
+                            title={`Delete ${eq.equipmentId}`}
+                            className="p-1 text-slate-400 hover:text-red-600 shrink-0"
+                          >
+                            <Trash2 className="w-3 h-3" />
+                          </button>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            </div>
+
+            <div className="p-2.5 border-t border-slate-200 bg-white space-y-1.5 text-xs">
+              <button
+                type="button"
+                onClick={onAutoArrangeLayout}
+                className="w-full py-1.5 px-2.5 border border-slate-300 hover:bg-slate-50 text-slate-800 rounded font-medium inline-flex items-center justify-center gap-1.5"
+              >
+                <LayoutGrid className="w-3.5 h-3.5 text-[#0052A5]" />
+                Auto-Tidy Layout
+              </button>
+              <button
+                type="button"
+                onClick={onPrintDrawing}
+                className="w-full py-1.5 px-2.5 bg-[#001B6B] hover:bg-[#0B2C52] text-white rounded font-medium inline-flex items-center justify-center gap-1.5"
+              >
+                <Printer className="w-3.5 h-3.5" />
+                Print Drawing
+              </button>
+            </div>
+          </aside>
+        ) : (
+          <div className="hidden lg:flex flex-col items-center py-2 px-1 border-r border-slate-200 bg-slate-50">
+            <button
+              type="button"
+              onClick={() => setShowLeftPanel(true)}
+              className="p-1 rounded hover:bg-slate-200 text-slate-700"
+              title="Expand Left Project Panel"
+            >
+              <ChevronRight className="w-4 h-4" />
+            </button>
+          </div>
+        )}
+
         {/* CAD Drawing Area */}
         <div className="flex-1 min-w-0 flex flex-col">
           {/* Sub-View Switcher + System Sheet Tabs */}
@@ -1490,17 +1885,12 @@ export const EquipmentDesigner: React.FC<EquipmentDesignerProps> = ({
                 }
               }
               if (payload) {
-                onPlaceEquipmentAt(
-                  payload.modelNumber,
-                  payload.typeName,
-                  activeSystemId,
-                  defaultFloor,
-                  defaultRoom,
+                openPlacementDialog(
+                  payload,
                   Math.max(20, x - 62),
                   Math.max(20, y - 26),
                   drawingMode
                 );
-                setTool({ kind: 'select' });
               }
               draggingPaletteToolRef.current = null;
             }}
@@ -1542,7 +1932,12 @@ export const EquipmentDesigner: React.FC<EquipmentDesignerProps> = ({
                     style={{ transform: `translate(${ghost.x}px, ${ghost.y}px)` }}
                   >
                     <div className="flex items-center gap-1.5">
-                      <CadEquipmentSymbol type={ghost.typeName} category={ghost.category} size={22} />
+                      <ProductThumb
+                        type={ghost.typeName}
+                        category={ghost.category}
+                        imageDataUrl={catalogByModel.get(ghost.modelNumber)?.imageDataUrl}
+                        size={22}
+                      />
                       <div className="min-w-0 flex-1">
                         <div className="font-mono text-[10px] font-bold text-[#0052A5] truncate">
                           {ghost.modelNumber}
@@ -1637,28 +2032,35 @@ export const EquipmentDesigner: React.FC<EquipmentDesignerProps> = ({
                             strokeDasharray="4 3"
                           />
                         )}
-                        {project.uom.showPipeDiameters && (
-                          <g transform={`translate(${midPt.x - 42}, ${midPt.y - 12})`}>
-                            <rect
-                              width={84}
-                              height={16}
-                              rx={3}
-                              fill="#FFFFFF"
-                              stroke={isSel ? '#DC2626' : '#CBD5E1'}
-                              strokeWidth={1}
-                            />
-                            <text
-                              x={42}
-                              y={11}
-                              textAnchor="middle"
-                              fontSize="8.5"
-                              fontFamily="JetBrains Mono, monospace"
-                              fill="#0F172A"
-                            >
-                              ø{pipe.diameterMm}/{pipe.gasDiameterMm} · {pipe.lengthM}m
-                            </text>
-                          </g>
-                        )}
+                        {project.uom.showPipeDiameters && (() => {
+                          const elb = pipe.elbowCount ? ` · ${pipe.elbowCount}E` : '';
+                          const dir = pipe.branchDirection
+                            ? ` · ${pipe.branchDirection === 'Right' ? 'R' : 'L'}`
+                            : '';
+                          const pipeTag = `ø${pipe.diameterMm}/${pipe.gasDiameterMm} · ${pipe.lengthM}m${elb}${dir}`;
+                          return (
+                            <g transform={`translate(${midPt.x - 54}, ${midPt.y - 12})`}>
+                              <rect
+                                width={108}
+                                height={16}
+                                rx={3}
+                                fill="#FFFFFF"
+                                stroke={isSel ? '#DC2626' : '#CBD5E1'}
+                                strokeWidth={1}
+                              />
+                              <text
+                                x={54}
+                                y={11}
+                                textAnchor="middle"
+                                fontSize="8.2"
+                                fontFamily="JetBrains Mono, monospace"
+                                fill="#0F172A"
+                              >
+                                {pipeTag}
+                              </text>
+                            </g>
+                          );
+                        })()}
                       </g>
                     );
                   })}
@@ -1869,7 +2271,12 @@ export const EquipmentDesigner: React.FC<EquipmentDesignerProps> = ({
                     />
 
                     <div className="flex items-center gap-1.5">
-                      <CadEquipmentSymbol type={item.type} category={item.category} size={22} />
+                      <ProductThumb
+                        type={item.type}
+                        category={item.category}
+                        imageDataUrl={catalogByModel.get(item.modelNumber)?.imageDataUrl}
+                        size={22}
+                      />
                       <div className="min-w-0 flex-1">
                         <div className="flex items-center justify-between gap-1">
                           <span className="font-mono text-[10px] font-bold text-slate-900 truncate">
@@ -1889,13 +2296,22 @@ export const EquipmentDesigner: React.FC<EquipmentDesignerProps> = ({
                       </div>
                     </div>
 
-                    <div className="mt-1 flex items-center justify-between text-[9.5px] text-slate-500 tabular-nums border-t border-slate-100 pt-0.5">
-                      <span className="truncate">
+                    <div className="mt-1 flex items-center justify-between text-[9.5px] text-slate-600 tabular-nums border-t border-slate-100 pt-0.5">
+                      <span className="truncate font-semibold text-[#001B6B]">
                         {item.capacityKw > 0
-                          ? formatCapacity(item.capacityKw, project.uom.capacity)
+                          ? `${(item.capacityKw / 3.517).toFixed(2)} TR`
                           : item.type}
                       </span>
-                      {item.hp ? <span className="font-semibold text-[#0052A5]">{item.hp}HP</span> : null}
+                      <span className="text-[9px] text-slate-500">
+                        {item.pipeLengthM !== undefined
+                          ? `${item.pipeLengthM}m`
+                          : item.hp
+                          ? `${item.hp}HP`
+                          : ''}
+                      </span>
+                    </div>
+                    <div className="text-[8.5px] text-slate-500 truncate leading-tight">
+                      {item.floor} / {item.room}
                     </div>
                   </div>
                 );
@@ -1908,12 +2324,53 @@ export const EquipmentDesigner: React.FC<EquipmentDesignerProps> = ({
                       Blank Manual CAD Workspace
                     </div>
                     <p className="text-xs text-slate-500 mt-1.5 leading-relaxed">
-                      <strong>Drag any product</strong> (Change ODU, Refnet, Indoor Unit, or Controller) from the dark-blue toolbar directly onto this white canvas — or click a tool, pick a Model, and click here to place. Drag placed symbols anywhere and use the <strong>Line</strong> tool to connect pipes.
+                      <strong>Drag any product</strong> (Change ODU, Refnet, High Wall, 4-Way Cassette, Ductable, etc.) onto this white canvas — you will be prompted for <strong>TR, Location &amp; Meters</strong> before placing. Use the <strong>Line</strong> tool to connect refrigerant pipes.
                     </p>
                   </div>
                 </div>
               )}
             </div>
+
+            {/* Bottom-Left Dark Blue System Summary Box (Matching Screenshot 8) */}
+            {activeSystem && activeSysSummary && (
+              <div className="absolute bottom-3 left-3 z-20 bg-[#001B6B] text-white border border-white/40 shadow-md px-3 py-2 text-[11px] leading-snug min-w-[230px]">
+                <div className="flex items-center justify-between gap-3 border-b border-white/25 pb-1 mb-1">
+                  <span className="font-bold">
+                    System {activeSystem.systemNumber} ({activeSystem.systemMode})
+                  </span>
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onOpenProjectSettings();
+                    }}
+                    className="text-[10px] text-amber-300 hover:underline font-medium"
+                  >
+                    Project Info
+                  </button>
+                </div>
+                <div className="font-mono tabular-nums space-y-0.5 text-[10.5px]">
+                  <div className="flex justify-between gap-3">
+                    <span className="text-sky-200">ODU Selected:</span>
+                    <span>
+                      {activeSysSummary.totalOutdoorHp} HP ({(activeSysSummary.totalOutdoorCapacityKw / 3.517).toFixed(1)} TR)
+                    </span>
+                  </div>
+                  <div className="flex justify-between gap-3">
+                    <span className="text-sky-200">IDU Load ({activeSysSummary.indoorCount}):</span>
+                    <span>
+                      {(activeSysSummary.totalIndoorCapacityKw / 3.517).toFixed(2)} TR / {activeSysSummary.totalIndoorCapacityKw.toFixed(1)} kW
+                    </span>
+                  </div>
+                  <div className="flex justify-between gap-3">
+                    <span className="text-sky-200">Diversity / Piping:</span>
+                    <span>
+                      {activeSysSummary.connectedRatioPct.toFixed(1)}% · {activeSystem.pipingActuals.totalPipingM.toFixed(1)}m
+                    </span>
+                  </div>
+                </div>
+              </div>
+            )}
           </div>
 
           {/* Unplaced synchronization prompt */}
@@ -2072,6 +2529,92 @@ export const EquipmentDesigner: React.FC<EquipmentDesignerProps> = ({
                   </div>
                 </div>
 
+                <div className="grid grid-cols-2 gap-2">
+                  <div>
+                    <label className="block text-[11px] text-slate-500 mb-1">
+                      Number of Elbows (Pcs)
+                    </label>
+                    <input
+                      type="number"
+                      min="0"
+                      step="1"
+                      value={selectedPipe.elbowCount ?? 0}
+                      onChange={(e) =>
+                        onUpdatePipe(selectedPipe.pipeId, {
+                          elbowCount: Math.max(0, Math.round(Number(e.target.value) || 0)),
+                        })
+                      }
+                      className="w-full border border-slate-200 rounded px-2 py-1 font-mono"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] text-slate-500 mb-1">
+                      Branch Direction
+                    </label>
+                    <div className="grid grid-cols-2 gap-1">
+                      {(['Right', 'Left'] as const).map((dir) => (
+                        <button
+                          key={dir}
+                          type="button"
+                          onClick={() =>
+                            onUpdatePipe(selectedPipe.pipeId, { branchDirection: dir })
+                          }
+                          className={`py-1 rounded border text-[11px] font-medium ${
+                            (selectedPipe.branchDirection || 'Right') === dir
+                              ? 'bg-[#0052A5] text-white border-[#0052A5]'
+                              : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
+                          }`}
+                        >
+                          {dir}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 gap-2">
+                  <div>
+                    <label className="block text-[11px] text-slate-500 mb-1">
+                      Number of Elbows (Pcs)
+                    </label>
+                    <input
+                      type="number"
+                      min="0"
+                      step="1"
+                      value={selectedPipe.elbowCount ?? 0}
+                      onChange={(e) =>
+                        onUpdatePipe(selectedPipe.pipeId, {
+                          elbowCount: Math.max(0, Math.round(Number(e.target.value) || 0)),
+                        })
+                      }
+                      className="w-full border border-slate-200 rounded px-2 py-1 font-mono"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] text-slate-500 mb-1">
+                      Branch Direction
+                    </label>
+                    <div className="grid grid-cols-2 gap-1">
+                      {(['Right', 'Left'] as const).map((dir) => (
+                        <button
+                          key={dir}
+                          type="button"
+                          onClick={() =>
+                            onUpdatePipe(selectedPipe.pipeId, { branchDirection: dir })
+                          }
+                          className={`py-1 rounded border text-[11px] font-medium ${
+                            (selectedPipe.branchDirection || 'Right') === dir
+                              ? 'bg-[#0052A5] text-white border-[#0052A5]'
+                              : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
+                          }`}
+                        >
+                          {dir}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+
                 <div>
                   <label className="block text-[11px] text-slate-500 mb-1">
                     Insulation Specification
@@ -2125,17 +2668,34 @@ export const EquipmentDesigner: React.FC<EquipmentDesignerProps> = ({
                 </button>
               </div>
 
+              <div>
+                <label className="block text-[11px] text-slate-500 mb-1">Equipment ID</label>
+                <input
+                  type="text"
+                  value={selectedItem.equipmentId}
+                  onChange={(e) =>
+                    onUpdateEquipment(selectedItem.recordId, {
+                      equipmentId: e.target.value.toUpperCase(),
+                    })
+                  }
+                  className="w-full border border-slate-200 rounded px-2 py-1 font-mono"
+                />
+              </div>
+
               <div className="grid grid-cols-2 gap-2">
                 <div>
-                  <label className="block text-[11px] text-slate-500 mb-1">Equipment ID</label>
+                  <label className="block text-[11px] text-slate-500 mb-1">Capacity (TR)</label>
                   <input
-                    type="text"
-                    value={selectedItem.equipmentId}
-                    onChange={(e) =>
+                    type="number"
+                    step="0.1"
+                    min="0"
+                    value={Number((selectedItem.capacityKw / 3.517).toFixed(2))}
+                    onChange={(e) => {
+                      const tr = Number(e.target.value) || 0;
                       onUpdateEquipment(selectedItem.recordId, {
-                        equipmentId: e.target.value.toUpperCase(),
-                      })
-                    }
+                        capacityKw: Number((tr * 3.517).toFixed(2)),
+                      });
+                    }}
                     className="w-full border border-slate-200 rounded px-2 py-1 font-mono"
                   />
                 </div>
@@ -2144,10 +2704,45 @@ export const EquipmentDesigner: React.FC<EquipmentDesignerProps> = ({
                   <input
                     type="number"
                     step="0.1"
+                    min="0"
                     value={selectedItem.capacityKw}
                     onChange={(e) =>
                       onUpdateEquipment(selectedItem.recordId, {
                         capacityKw: Number(e.target.value) || 0,
+                      })
+                    }
+                    className="w-full border border-slate-200 rounded px-2 py-1 font-mono"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-2">
+                <div>
+                  <label className="block text-[11px] text-slate-500 mb-1">
+                    Pipe Distance (m)
+                  </label>
+                  <input
+                    type="number"
+                    step="0.5"
+                    min="0"
+                    value={selectedItem.pipeLengthM ?? 0}
+                    onChange={(e) =>
+                      onUpdateEquipment(selectedItem.recordId, {
+                        pipeLengthM: Math.max(0, Number(e.target.value) || 0),
+                      })
+                    }
+                    className="w-full border border-slate-200 rounded px-2 py-1 font-mono"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] text-slate-500 mb-1">Elevation (m)</label>
+                  <input
+                    type="number"
+                    step="0.5"
+                    value={selectedItem.elevationM ?? 0}
+                    onChange={(e) =>
+                      onUpdateEquipment(selectedItem.recordId, {
+                        elevationM: Number(e.target.value) || 0,
                       })
                     }
                     className="w-full border border-slate-200 rounded px-2 py-1 font-mono"
@@ -2367,6 +2962,464 @@ export const EquipmentDesigner: React.FC<EquipmentDesignerProps> = ({
           )}
         </aside>
       </div>
+
+      {/* Equipment Placement Specification Dialog (Asks TR, Location & Meters when placing products) */}
+      {pendingPlacement && (() => {
+        const byDischarge = effectiveCatalog.filter((c) =>
+          isCatalogItemCompatibleWithDischarge(c, project.details.dischargeType)
+        );
+        const compatible = byDischarge.filter(
+          (c) =>
+            c.category === pendingPlacement.category &&
+            (c.type === pendingPlacement.typeName ||
+              pendingPlacement.category === 'OUTDOOR_UNIT' ||
+              pendingPlacement.category === 'REFRIGERANT_ACCESSORY')
+        );
+        const catFallback = byDischarge.filter((c) => c.category === pendingPlacement.category);
+        const modelList =
+          compatible.length > 0
+            ? compatible
+            : catFallback.length > 0
+            ? catFallback
+            : effectiveCatalog.filter((c) => c.category === pendingPlacement.category);
+        const upstreamCandidates = project.equipment.filter(
+          (eq) =>
+            eq.systemId === activeSystemId &&
+            (eq.category === 'OUTDOOR_UNIT' || eq.category === 'REFRIGERANT_ACCESSORY')
+        );
+
+        const handleConfirmPlacement = (e: React.FormEvent) => {
+          e.preventDefault();
+          const trNum = Number(pendingPlacement.capacityTr);
+          const kwOverride =
+            Number.isFinite(trNum) && trNum > 0
+              ? Number((trNum * 3.517).toFixed(2))
+              : pendingPlacement.capacityKw;
+          const lenNum = Number(pendingPlacement.pipeLengthM);
+          const elevNum = Number(pendingPlacement.elevationM);
+          const floorClean = pendingPlacement.floor.trim() || 'Floor 1';
+          const roomClean = pendingPlacement.room.trim() || 'Zone A';
+
+          if (pendingPlacement.category !== 'OUTDOOR_UNIT') {
+            setDefaultFloor(floorClean);
+            setDefaultRoom(roomClean);
+          }
+
+          onPlaceEquipmentAt(
+            pendingPlacement.modelNumber,
+            pendingPlacement.typeName,
+            activeSystemId,
+            floorClean,
+            roomClean,
+            pendingPlacement.x,
+            pendingPlacement.y,
+            pendingPlacement.view,
+            {
+              capacityKwOverride: kwOverride,
+              roomNumber: pendingPlacement.roomNumber,
+              pipeLengthM: Number.isFinite(lenNum) ? Math.max(0, lenNum) : 12.0,
+              elevationM: Number.isFinite(elevNum) ? elevNum : 0,
+              connectFromEquipmentId: pendingPlacement.connectFromEquipmentId || undefined,
+            }
+          );
+          setPendingPlacement(null);
+          if (!keepToolActive) {
+            setTool({ kind: 'select' });
+          }
+        };
+
+        return (
+          <div className="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4">
+            <form
+              onSubmit={handleConfirmPlacement}
+              className="bg-white border border-slate-300 rounded-lg shadow-xl w-full max-w-md overflow-hidden text-xs"
+            >
+              <div className="px-4 py-2.5 bg-[#001B6B] text-white flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <div className="bg-white rounded-sm p-0.5">
+                    <ProductThumb
+                      type={pendingPlacement.typeName}
+                      category={pendingPlacement.category}
+                      imageDataUrl={catalogByModel.get(pendingPlacement.modelNumber)?.imageDataUrl}
+                      size={20}
+                    />
+                  </div>
+                  <span className="font-semibold text-sm">
+                    Place {pendingPlacement.typeName} — TR, Location &amp; Meters
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setPendingPlacement(null)}
+                  className="text-white/80 hover:text-white font-bold"
+                >
+                  ✕
+                </button>
+              </div>
+
+              <div className="p-4 space-y-3">
+                <div>
+                  <label className="block font-semibold text-slate-700 mb-1">
+                    Catalog Model Number
+                  </label>
+                  <select
+                    value={pendingPlacement.modelNumber}
+                    onChange={(e) => {
+                      const m = effectiveCatalog.find((c) => c.modelNumber === e.target.value);
+                      if (m) {
+                        setPendingPlacement({
+                          ...pendingPlacement,
+                          modelNumber: m.modelNumber,
+                          typeName: m.type,
+                          capacityKw: m.capacityKw,
+                          capacityTr: m.capacityKw > 0 ? (m.capacityKw / 3.517).toFixed(2) : '0',
+                        });
+                      }
+                    }}
+                    className="w-full border border-slate-300 rounded px-2.5 py-1.5 bg-white font-mono"
+                  >
+                    {modelList.map((m) => (
+                      <option key={m.modelNumber} value={m.modelNumber}>
+                        {m.modelNumber}
+                        {m.capacityKw > 0
+                          ? ` — ${(m.capacityKw / 3.517).toFixed(2)} TR (${m.capacityKw.toFixed(1)} kW)`
+                          : ` — ${m.type}`}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="block font-semibold text-slate-700 mb-1">
+                      Capacity (TR)
+                    </label>
+                    <input
+                      type="number"
+                      step="0.1"
+                      min="0"
+                      required
+                      value={pendingPlacement.capacityTr}
+                      onChange={(e) => {
+                        const trVal = e.target.value;
+                        const num = Number(trVal);
+                        setPendingPlacement({
+                          ...pendingPlacement,
+                          capacityTr: trVal,
+                          capacityKw: Number.isFinite(num) ? Number((num * 3.517).toFixed(2)) : 0,
+                        });
+                      }}
+                      className="w-full border border-slate-300 rounded px-2.5 py-1.5 font-mono"
+                    />
+                    <div className="text-[10px] text-slate-500 mt-0.5 font-mono">
+                      = {pendingPlacement.capacityKw.toFixed(2)} kW
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="block font-semibold text-slate-700 mb-1">
+                      Distance / Pipe Length (m)
+                    </label>
+                    <input
+                      type="number"
+                      step="0.5"
+                      min="0"
+                      required
+                      value={pendingPlacement.pipeLengthM}
+                      onChange={(e) =>
+                        setPendingPlacement({ ...pendingPlacement, pipeLengthM: e.target.value })
+                      }
+                      className="w-full border border-slate-300 rounded px-2.5 py-1.5 font-mono"
+                    />
+                    <div className="text-[10px] text-slate-500 mt-0.5">
+                      Metres from branch / ODU
+                    </div>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="block font-semibold text-slate-700 mb-1">
+                      Floor / Level Location
+                    </label>
+                    <input
+                      type="text"
+                      list="vrf-floor-presets"
+                      required
+                      value={pendingPlacement.floor}
+                      onChange={(e) =>
+                        setPendingPlacement({ ...pendingPlacement, floor: e.target.value })
+                      }
+                      placeholder="e.g. Floor 1"
+                      className="w-full border border-slate-300 rounded px-2.5 py-1.5"
+                    />
+                    <datalist id="vrf-floor-presets">
+                      {floors.map((fl) => (
+                        <option key={fl} value={fl} />
+                      ))}
+                    </datalist>
+                  </div>
+
+                  <div>
+                    <label className="block font-semibold text-slate-700 mb-1">
+                      Room / Area Location
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      value={pendingPlacement.room}
+                      onChange={(e) =>
+                        setPendingPlacement({ ...pendingPlacement, room: e.target.value })
+                      }
+                      placeholder="e.g. Conference Room"
+                      className="w-full border border-slate-300 rounded px-2.5 py-1.5"
+                    />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="block font-semibold text-slate-700 mb-1">
+                      Room No. (Optional)
+                    </label>
+                    <input
+                      type="text"
+                      value={pendingPlacement.roomNumber}
+                      onChange={(e) =>
+                        setPendingPlacement({ ...pendingPlacement, roomNumber: e.target.value })
+                      }
+                      placeholder="e.g. 104"
+                      className="w-full border border-slate-300 rounded px-2.5 py-1.5"
+                    />
+                  </div>
+                  <div>
+                    <label className="block font-semibold text-slate-700 mb-1">
+                      Elevation Height (m)
+                    </label>
+                    <input
+                      type="number"
+                      step="0.5"
+                      value={pendingPlacement.elevationM}
+                      onChange={(e) =>
+                        setPendingPlacement({ ...pendingPlacement, elevationM: e.target.value })
+                      }
+                      className="w-full border border-slate-300 rounded px-2.5 py-1.5 font-mono"
+                    />
+                  </div>
+                </div>
+
+                {pendingPlacement.category !== 'OUTDOOR_UNIT' && (
+                  <div>
+                    <label className="block font-semibold text-slate-700 mb-1">
+                      Connect Pipe From Upstream Node (Optional)
+                    </label>
+                    <select
+                      value={pendingPlacement.connectFromEquipmentId}
+                      onChange={(e) =>
+                        setPendingPlacement({
+                          ...pendingPlacement,
+                          connectFromEquipmentId: e.target.value,
+                        })
+                      }
+                      className="w-full border border-slate-300 rounded px-2.5 py-1.5 bg-white font-mono"
+                    >
+                      <option value="">Place Standalone — Connect Later with Line Tool</option>
+                      {upstreamCandidates.map((up) => (
+                        <option key={up.recordId} value={up.equipmentId}>
+                          {up.equipmentId} ({up.modelNumber} · {up.floor})
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                )}
+              </div>
+
+              <div className="px-4 py-2.5 bg-slate-50 border-t border-slate-200 flex justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setPendingPlacement(null)}
+                  className="px-3.5 py-1.5 border border-slate-300 rounded bg-white text-slate-700 hover:bg-slate-100"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="px-4 py-1.5 bg-[#001B6B] hover:bg-[#0B2C52] text-white rounded font-semibold"
+                >
+                  Place on Drawing
+                </button>
+              </div>
+            </form>
+          </div>
+        );
+      })()}
+
+      {/* Piping Data Window (Actual Pipe Length in metres, Number of Elbows, Right / Left) */}
+      {pendingPipe && (
+        <div className="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4">
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              const parsedLen = Math.max(0.5, Number(pendingPipe.lengthM) || 12.0);
+              const parsedElev = Number(pendingPipe.elevationM) || 0;
+              const parsedElbows = Math.max(0, Math.round(Number(pendingPipe.elbowCount) || 0));
+              const newPipeId = `PIPE-${String(project.pipes.length + 1).padStart(3, '0')}`;
+              onAddPipe({
+                pipeId: newPipeId,
+                systemId: pendingPipe.systemId,
+                pipeType: pendingPipe.pipeType,
+                fromEquipmentId: pendingPipe.fromEquipmentId,
+                toEquipmentId: pendingPipe.toEquipmentId,
+                diameterMm: pendingPipe.diameterMm,
+                gasDiameterMm: pendingPipe.gasDiameterMm,
+                lengthM: parsedLen,
+                lengthSource: 'manual',
+                elevationM: parsedElev,
+                elbowCount: parsedElbows,
+                branchDirection: pendingPipe.branchDirection,
+                insulationSpec: '19mm Nitrile Rubber',
+                waypoints: pendingPipe.waypoints,
+              });
+              setSelectedPipeId(newPipeId);
+              onSelectHighlight(null);
+              setSelectedRecordIds([]);
+              setPendingPipe(null);
+            }}
+            className="bg-white border border-slate-300 rounded-lg shadow-xl w-full max-w-sm overflow-hidden text-xs"
+          >
+            <div className="px-4 py-2.5 bg-[#001B6B] text-white flex items-center justify-between">
+              <span className="font-semibold text-sm">
+                Piping Data ({pendingPipe.fromEquipmentId} → {pendingPipe.toEquipmentId})
+              </span>
+              <button
+                type="button"
+                onClick={() => setPendingPipe(null)}
+                className="text-white/80 hover:text-white font-bold"
+              >
+                ✕
+              </button>
+            </div>
+
+            <div className="p-4 space-y-3">
+              <div>
+                <label className="block font-semibold text-slate-700 mb-1">
+                  Pipe Type
+                </label>
+                <select
+                  value={pendingPipe.pipeType}
+                  onChange={(e) =>
+                    setPendingPipe({ ...pendingPipe, pipeType: e.target.value as PipeType })
+                  }
+                  className="w-full border border-slate-300 rounded px-2.5 py-1.5 bg-white"
+                >
+                  <option value="Liquid">Liquid Pipe</option>
+                  <option value="Gas">Gas Pipe</option>
+                  <option value="Suction">Suction Pipe</option>
+                  <option value="Oil Equalising">Oil Equalising Pipe</option>
+                </select>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block font-semibold text-slate-700 mb-1">
+                    Actual Pipe Length (metres)
+                  </label>
+                  <input
+                    type="number"
+                    step="0.5"
+                    min="0.5"
+                    autoFocus
+                    required
+                    value={pendingPipe.lengthM}
+                    onChange={(e) =>
+                      setPendingPipe({ ...pendingPipe, lengthM: e.target.value })
+                    }
+                    className="w-full border border-slate-300 rounded px-2.5 py-1.5 font-mono"
+                  />
+                </div>
+                <div>
+                  <label className="block font-semibold text-slate-700 mb-1">
+                    Number of Elbows (Pcs)
+                  </label>
+                  <input
+                    type="number"
+                    step="1"
+                    min="0"
+                    required
+                    value={pendingPipe.elbowCount}
+                    onChange={(e) =>
+                      setPendingPipe({ ...pendingPipe, elbowCount: e.target.value })
+                    }
+                    className="w-full border border-slate-300 rounded px-2.5 py-1.5 font-mono"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block font-semibold text-slate-700 mb-1">
+                    Branch Direction
+                  </label>
+                  <div className="grid grid-cols-2 gap-1.5 pt-0.5">
+                    {(['Right', 'Left'] as const).map((dir) => (
+                      <label
+                        key={dir}
+                        className={`flex items-center justify-center gap-1.5 py-1.5 px-2 rounded border cursor-pointer font-medium ${
+                          pendingPipe.branchDirection === dir
+                            ? 'border-[#0052A5] bg-blue-50 text-[#0B2C52]'
+                            : 'border-slate-300 bg-white text-slate-700'
+                        }`}
+                      >
+                        <input
+                          type="radio"
+                          name="branchDirection"
+                          value={dir}
+                          checked={pendingPipe.branchDirection === dir}
+                          onChange={() =>
+                            setPendingPipe({ ...pendingPipe, branchDirection: dir })
+                          }
+                          className="accent-[#0052A5]"
+                        />
+                        {dir}
+                      </label>
+                    ))}
+                  </div>
+                </div>
+                <div>
+                  <label className="block font-semibold text-slate-700 mb-1">
+                    Elevation Diff (m)
+                  </label>
+                  <input
+                    type="number"
+                    step="0.5"
+                    value={pendingPipe.elevationM}
+                    onChange={(e) =>
+                      setPendingPipe({ ...pendingPipe, elevationM: e.target.value })
+                    }
+                    className="w-full border border-slate-300 rounded px-2.5 py-1.5 font-mono"
+                  />
+                </div>
+              </div>
+            </div>
+
+            <div className="px-4 py-2.5 bg-slate-50 border-t border-slate-200 flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setPendingPipe(null)}
+                className="px-3.5 py-1.5 border border-slate-300 rounded bg-white text-slate-700 hover:bg-slate-100"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                className="px-4 py-1.5 bg-[#001B6B] hover:bg-[#0B2C52] text-white rounded font-semibold"
+              >
+                Done
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
     </div>
   );
 };

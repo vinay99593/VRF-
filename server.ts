@@ -89,6 +89,15 @@ app.post('/api/catalog', requireAuth, async (req: AuthRequest, res) => {
       res.status(400).json({ error: 'Model number, category, and type are required.' });
       return;
     }
+    if (body.imageDataUrl) {
+      const img = String(body.imageDataUrl).trim();
+      const validDataUrl = /^data:image\/(?:png|jpeg|jpg|webp|gif);base64,[A-Za-z0-9+/=]+$/i.test(img);
+      const validHttps = /^https:\/\/[^\s"'<>]+$/i.test(img);
+      if (img.length > 500_000 || (!validDataUrl && !validHttps)) {
+        res.status(400).json({ error: 'Invalid or oversized product image format.' });
+        return;
+      }
+    }
     const saved = await upsertCatalogItemInDb(req.user!.uid, body);
     res.json({ item: saved });
   } catch (error) {

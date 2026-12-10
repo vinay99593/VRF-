@@ -39,6 +39,7 @@ export type IndoorUnitType =
   | '4-Way Cassette'
   | 'Concealed Ductable'
   | 'Ductable'
+  | 'DFM'
   | 'Fresh Air Unit'
   | 'HRV'
   | 'VSD'
@@ -62,6 +63,7 @@ export type RefrigerantAccessoryType =
 export type OtherEquipmentType =
   | 'Wired Controller'
   | 'Central Controller'
+  | 'DLT'
   | 'Communication Accessory'
   | 'Drain Accessory'
   | 'Electrical Accessory';
@@ -79,6 +81,9 @@ export interface CatalogItem {
   manufacturer: string;
   shortLabel: string;
   dischargeType?: 'Top Discharge' | 'Side Discharge';
+  dischargeCompatibility?: 'Top Discharge' | 'Side Discharge' | 'Both';
+  dimensionsMm?: string;
+  imageDataUrl?: string;
   capacityKw: number;
   heatingCapacityKw: number;
   hp?: number;
@@ -158,6 +163,8 @@ export interface RefrigerantPipe {
   /** Whether length was manually entered vs auto-measured by scale */
   lengthSource: 'manual' | 'calibrated';
   elevationM: number;
+  elbowCount?: number;
+  branchDirection?: 'Right' | 'Left';
   insulationSpec: string;
   waypoints: { x: number; y: number }[];
 }
