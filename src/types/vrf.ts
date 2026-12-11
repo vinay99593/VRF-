@@ -21,6 +21,7 @@ export interface DrawingSettings {
   sheetSize: 'A4' | 'A3' | 'A2';
   orientation: 'landscape' | 'portrait';
   pipeWastagePct: number;
+  savedZoom?: number;
 }
 
 export type EquipmentCategory =
@@ -291,6 +292,8 @@ export interface VrfProject {
   id: string;
   version: string;
   lastSavedAt: string;
+  lastOpenedAt?: string;
+  statusLabel?: 'Verified (PASS)' | 'Draft' | 'Needs Review';
   details: ProjectDetails;
   uom: UomSettings;
   drawingSettings: DrawingSettings;
@@ -299,6 +302,25 @@ export interface VrfProject {
   equipment: EquipmentItem[];
   pipes: RefrigerantPipe[];
   annotations: DrawingAnnotation[];
+}
+
+export interface SavedProjectMeta {
+  id: number;
+  projectKey: string;
+  projectNumber: string;
+  projectName: string;
+  customerName: string;
+  siteAddress: string;
+  projectDate: string;
+  dischargeType: 'Top Discharge' | 'Side Discharge';
+  systemMode: string;
+  updatedAt: string;
+  lastOpenedAt: string;
+  systemCount: number;
+  equipmentCount: number;
+  pipeCount: number;
+  status: 'Verified (PASS)' | 'Draft' | 'Needs Review';
+  source?: 'cloud' | 'local';
 }
 
 export type ScheduleStatus =

@@ -16,6 +16,7 @@ import {
   isAdminEmail,
   listUserProjects,
   recordProjectFileExport,
+  renameProjectInDb,
   saveProjectToDb,
   upsertCatalogItemInDb,
   upsertStandardRowInDb,
@@ -49,7 +50,7 @@ app.use((req, res, next) => {
       res.setHeader('Access-Control-Allow-Origin', origin);
       res.setHeader('Vary', 'Origin');
       res.setHeader('Access-Control-Allow-Credentials', 'true');
-      res.setHeader('Access-Control-Allow-Methods', 'GET,POST,PUT,DELETE,OPTIONS');
+      res.setHeader('Access-Control-Allow-Methods', 'GET,POST,PUT,PATCH,DELETE,OPTIONS');
       res.setHeader('Access-Control-Allow-Headers', 'Authorization,Content-Type');
     }
   }
@@ -315,6 +316,26 @@ app.post('/api/projects/:projectKey/duplicate', requireAuth, async (req: AuthReq
     res.json({ project: cloned });
   } catch (error) {
     const message = error instanceof Error ? error.message : 'Failed to duplicate project';
+    res.status(500).json({ error: message });
+  }
+});
+
+app.patch('/api/projects/:projectKey/rename', requireAuth, async (req: AuthRequest, res) => {
+  try {
+    const dbUser = await getOrCreateUser(req.user!.uid, req.user!.email ?? '');
+    const rawName = typeof req.body?.projectName === 'string' ? req.body.projectName.trim() : '';
+    if (!rawName || rawName.length > 200) {
+      res.status(400).json({ error: 'Valid projectName (1–200 chars) is required.' });
+      return;
+    }
+    const updated = await renameProjectInDb(dbUser.id, String(req.params.projectKey), rawName);
+    if (!updated) {
+      res.status(404).json({ error: 'Project not found.' });
+      return;
+    }
+    res.json({ project: updated });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : 'Failed to rename project';
     res.status(500).json({ error: message });
   }
 });

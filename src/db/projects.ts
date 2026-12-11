@@ -240,6 +240,7 @@ export async function listUserProjects(userId: number) {
         projectName: projects.projectName,
         siteAddress: projects.siteAddress,
         projectDate: projects.projectDate,
+        dischargeType: projects.dischargeType,
         systemMode: projects.systemMode,
         updatedAt: projects.updatedAt,
         snapshotJson: projects.snapshotJson,
@@ -250,18 +251,39 @@ export async function listUserProjects(userId: number) {
 
     return rows.map((r) => {
       const snap = r.snapshotJson as VrfProject;
+      const eqCount = snap?.equipment?.length ?? 0;
+      const pipeCount = snap?.pipes?.length ?? 0;
+      const computedStatus: 'Verified (PASS)' | 'Draft' | 'Needs Review' =
+        snap?.statusLabel ||
+        (eqCount === 0
+          ? 'Draft'
+          : snap.equipment.every((e) => e.connected)
+          ? 'Verified (PASS)'
+          : 'Needs Review');
+      const discharge: 'Top Discharge' | 'Side Discharge' =
+        r.dischargeType === 'Side Discharge' || snap?.details?.dischargeType === 'Side Discharge'
+          ? 'Side Discharge'
+          : 'Top Discharge';
+
       return {
         id: r.id,
         projectKey: r.projectKey,
         projectNumber: r.projectNumber,
         projectName: r.projectName,
+        customerName: snap?.details?.customer?.name || '—',
         siteAddress: r.siteAddress,
         projectDate: r.projectDate,
+        dischargeType: discharge,
         systemMode: r.systemMode,
-        updatedAt: r.updatedAt,
+        updatedAt: r.updatedAt instanceof Date ? r.updatedAt.toISOString() : String(r.updatedAt),
+        lastOpenedAt:
+          snap?.lastOpenedAt ||
+          (r.updatedAt instanceof Date ? r.updatedAt.toISOString() : String(r.updatedAt)),
         systemCount: snap?.systems?.length ?? 0,
-        equipmentCount: snap?.equipment?.length ?? 0,
-        pipeCount: snap?.pipes?.length ?? 0,
+        equipmentCount: eqCount,
+        pipeCount,
+        status: computedStatus,
+        source: 'cloud' as const,
       };
     });
   } catch (error) {
@@ -278,10 +300,61 @@ export async function getProjectByKey(userId: number, projectKey: string): Promi
       .where(and(eq(projects.userId, userId), eq(projects.projectKey, projectKey)));
 
     if (!rows.length) return null;
-    return rows[0].snapshotJson as VrfProject;
+    const snap = rows[0].snapshotJson as VrfProject;
+    const openedNow = new Date().toISOString();
+    const nextSnap: VrfProject = { ...snap, lastOpenedAt: openedNow };
+    await db
+      .update(projects)
+      .set({ snapshotJson: nextSnap })
+      .where(and(eq(projects.userId, userId), eq(projects.projectKey, projectKey)));
+    return nextSnap;
   } catch (error) {
     console.error('Failed to load project:', error);
     throw new Error('Failed to load project.', { cause: error });
+  }
+}
+
+export async function renameProjectInDb(
+  userId: number,
+  projectKey: string,
+  newName: string
+) {
+  try {
+    const cleanName = newName.trim().slice(0, 200);
+    if (!cleanName) return null;
+    const rows = await db
+      .select()
+      .from(projects)
+      .where(and(eq(projects.userId, userId), eq(projects.projectKey, projectKey)));
+
+    if (!rows.length) return null;
+    const snap = rows[0].snapshotJson as VrfProject;
+    const updatedSnap: VrfProject = {
+      ...snap,
+      lastSavedAt: new Date().toISOString(),
+      details: {
+        ...snap.details,
+        projectName: cleanName,
+      },
+    };
+    const updated = await db
+      .update(projects)
+      .set({
+        projectName: cleanName,
+        snapshotJson: updatedSnap,
+        updatedAt: new Date(),
+      })
+      .where(and(eq(projects.userId, userId), eq(projects.projectKey, projectKey)))
+      .returning({
+        id: projects.id,
+        projectKey: projects.projectKey,
+        projectName: projects.projectName,
+        updatedAt: projects.updatedAt,
+      });
+    return updated[0] ?? null;
+  } catch (error) {
+    console.error('Failed to rename project:', error);
+    throw new Error('Failed to rename project.', { cause: error });
   }
 }
 

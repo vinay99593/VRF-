@@ -30,6 +30,7 @@ import {
   EquipmentCategory,
   EquipmentType,
   ProjectDetails,
+  SavedProjectMeta,
   UomSettings,
   VerificationSummary,
   VrfProject,
@@ -56,6 +57,8 @@ import {
   TopDischargeOduIcon,
 } from './CadSymbols';
 
+export type { SavedProjectMeta };
+
 export type OutputReportType =
   | 'head'
   | 'sld'
@@ -66,20 +69,6 @@ export type OutputReportType =
   | 'schedule'
   | 'capacity'
   | 'verification';
-
-export interface SavedProjectMeta {
-  id: number;
-  projectKey: string;
-  projectNumber: string;
-  projectName: string;
-  siteAddress: string;
-  projectDate: string;
-  systemMode: string;
-  updatedAt: string;
-  systemCount: number;
-  equipmentCount: number;
-  pipeCount: number;
-}
 
 /* 1. UOM Settings Modal */
 export const UomSettingsModal: React.FC<{
@@ -269,24 +258,33 @@ export const UomSettingsModal: React.FC<{
 /* 2. Two-Tab Project & Customer Details Modal */
 export const ProjectDetailsModal: React.FC<{
   details: ProjectDetails;
+  mode?: 'new' | 'edit';
+  titleOverride?: string;
+  onBack?: () => void;
   onSave: (next: ProjectDetails) => void;
   onClose: () => void;
-}> = ({ details, onSave, onClose }) => {
+}> = ({ details, mode = 'edit', titleOverride, onBack, onSave, onClose }) => {
   const [draft, setDraft] = useState<ProjectDetails>(structuredClone(details));
   const [tab, setTab] = useState<'customer' | 'design'>('customer');
   const [validationError, setValidationError] = useState<string | null>(null);
 
-  const validateAndSave = () => {
+  const validateCustomerTab = (): boolean => {
     if (!draft.projectName.trim()) {
       setTab('customer');
-      setValidationError('Project Name is required before saving.');
-      return;
+      setValidationError('Project Name is required before continuing.');
+      return false;
     }
     if (!draft.date.trim()) {
       setTab('customer');
       setValidationError('Project Date is required.');
-      return;
+      return false;
     }
+    setValidationError(null);
+    return true;
+  };
+
+  const validateAndSave = () => {
+    if (!validateCustomerTab()) return;
     if (
       draft.designCondition.systemType === 'Cooling Only' &&
       draft.designCondition.ambientTempC <= draft.designCondition.indoorTempC
@@ -328,7 +326,12 @@ export const ProjectDetailsModal: React.FC<{
     <div className="fixed inset-0 z-50 bg-slate-900/45 flex items-center justify-center p-3">
       <div className="bg-[#ECEEF2] border border-[#64748B] rounded-[3px] shadow-2xl w-full max-w-3xl max-h-[92vh] flex flex-col overflow-hidden">
         <div className="px-3.5 py-2 bg-[#001B6B] text-white flex items-center justify-between border-b border-[#00124A]">
-          <h3 className="text-[13px] font-semibold tracking-tight">Project and Customer Details</h3>
+          <h3 className="text-[13px] font-semibold tracking-tight">
+            {titleOverride ||
+              (mode === 'new'
+                ? 'New Project — Project and Customer Details'
+                : 'Project and Customer Details')}
+          </h3>
           <button type="button" onClick={onClose} className="text-white/80 hover:text-white">
             <X className="w-4 h-4" />
           </button>
@@ -829,40 +832,70 @@ export const ProjectDetailsModal: React.FC<{
           )}
         </div>
 
-        <div className="px-4 py-2.5 bg-[#DDE2E9] border-t border-[#B8C2CC] flex justify-end items-center gap-2 text-xs">
-          {tab === 'customer' ? (
-            <>
+        <div className="px-4 py-2.5 bg-[#DDE2E9] border-t border-[#B8C2CC] flex justify-between items-center gap-2 text-xs">
+          <div>
+            {tab === 'customer' && mode === 'new' && onBack && (
+              <button
+                type="button"
+                onClick={onBack}
+                className="px-3.5 py-1 border border-[#94A3B8] rounded-[2px] bg-white text-slate-800 hover:bg-slate-100 font-medium"
+              >
+                ← Back to ODU Selection
+              </button>
+            )}
+            {tab === 'design' && (
+              <button
+                type="button"
+                onClick={() => setTab('customer')}
+                className="px-3.5 py-1 border border-[#94A3B8] rounded-[2px] bg-white text-slate-800 hover:bg-slate-100 font-medium"
+              >
+                ← Back
+              </button>
+            )}
+          </div>
+          <div className="flex items-center gap-2">
+            {tab === 'customer' ? (
+              <>
+                {mode === 'edit' && (
+                  <button
+                    type="button"
+                    onClick={validateAndSave}
+                    className="px-3.5 py-1 border border-[#94A3B8] rounded-[2px] bg-white text-slate-800 hover:bg-slate-100 font-medium"
+                  >
+                    Save
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (mode === 'new') {
+                      if (validateCustomerTab()) setTab('design');
+                    } else {
+                      setTab('design');
+                    }
+                  }}
+                  className="px-4 py-1 bg-[#001B6B] text-white rounded-[2px] font-medium hover:bg-[#0B2C52]"
+                >
+                  Next →
+                </button>
+              </>
+            ) : (
               <button
                 type="button"
                 onClick={validateAndSave}
-                className="px-3.5 py-1 border border-[#94A3B8] rounded-[2px] bg-white text-slate-800 hover:bg-slate-100 font-medium"
-              >
-                Save
-              </button>
-              <button
-                type="button"
-                onClick={() => setTab('design')}
                 className="px-4 py-1 bg-[#001B6B] text-white rounded-[2px] font-medium hover:bg-[#0B2C52]"
               >
-                Next
+                {mode === 'new' ? 'Done — Start Drawing' : 'Done'}
               </button>
-            </>
-          ) : (
+            )}
             <button
               type="button"
-              onClick={validateAndSave}
-              className="px-4 py-1 bg-[#001B6B] text-white rounded-[2px] font-medium hover:bg-[#0B2C52]"
+              onClick={onClose}
+              className="px-4 py-1 border border-[#94A3B8] rounded-[2px] bg-white text-slate-800 hover:bg-slate-100 font-medium"
             >
-              Done
+              Close
             </button>
-          )}
-          <button
-            type="button"
-            onClick={onClose}
-            className="px-4 py-1 border border-[#94A3B8] rounded-[2px] bg-white text-slate-800 hover:bg-slate-100 font-medium"
-          >
-            Close
-          </button>
+          </div>
         </div>
       </div>
     </div>

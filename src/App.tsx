@@ -26,21 +26,23 @@ import { EquipmentDesigner } from './components/EquipmentDesigner';
 import { EquipmentScheduleTable } from './components/EquipmentScheduleTable';
 import {
   BackupRestoreModal,
-  CloudProjectsModal,
   DischargeSelectionModal,
   DrawingExportSettingsModal,
   EquipmentLibraryModal,
   FinalQuantitySummaryModal,
-  NewProjectWizardModal,
   OutputReportModal,
   type OutputReportType,
   PrintDrawingModal,
   ProjectDetailsModal,
-  type SavedProjectMeta,
   SymbolLibraryModal,
   UomSettingsModal,
   UserManualModal,
 } from './components/Modals';
+import {
+  NewProjectOduSelectionModal,
+  OpenExistingProjectBrowserModal,
+  StartupScreen,
+} from './components/StartupWorkspaceModals';
 import { TechnicalStandardsModal } from './components/TechnicalStandardsModal';
 import {
   DEFAULT_TECHNICAL_STANDARDS,
@@ -63,6 +65,7 @@ import {
   PipingActuals,
   ProjectDetails,
   RefrigerantPipe,
+  SavedProjectMeta,
   TechnicalStandardTableKey,
   TechnicalStandardsBundle,
   VrfProject,
@@ -73,6 +76,81 @@ import {
 } from './utils/verificationEngine';
 
 const STORAGE_KEY = 'vrf_vs_manual_cad_v3';
+const LOCAL_REPO_KEY = 'vrf_saved_projects_repo_v1';
+
+function normalizeLoadedProject(raw: VrfProject): VrfProject {
+  const blank = createBlankProject();
+  return {
+    ...blank,
+    ...raw,
+    details: {
+      ...blank.details,
+      ...raw.details,
+      customer: { ...blank.details.customer, ...(raw.details?.customer || {}) },
+      dealer: { ...blank.details.dealer, ...(raw.details?.dealer || {}) },
+      bsl: { ...blank.details.bsl, ...(raw.details?.bsl || {}) },
+      designCondition: {
+        ...blank.details.designCondition,
+        ...(raw.details?.designCondition || {}),
+      },
+    },
+    uom: { ...blank.uom, ...(raw.uom || {}) },
+    drawingSettings: { ...blank.drawingSettings, ...(raw.drawingSettings || {}) },
+    systems: Array.isArray(raw.systems) && raw.systems.length > 0 ? raw.systems : blank.systems,
+    requirements: Array.isArray(raw.requirements) ? raw.requirements : [],
+    equipment: Array.isArray(raw.equipment) ? raw.equipment : [],
+    pipes: Array.isArray(raw.pipes) ? raw.pipes : [],
+    annotations: Array.isArray(raw.annotations) ? raw.annotations : [],
+  };
+}
+
+function readLocalRepo(): Record<string, VrfProject> {
+  try {
+    const raw = localStorage.getItem(LOCAL_REPO_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw) as Record<string, VrfProject>;
+    return parsed && typeof parsed === 'object' ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
+function writeLocalRepo(repo: Record<string, VrfProject>) {
+  try {
+    localStorage.setItem(LOCAL_REPO_KEY, JSON.stringify(repo));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
+function computeProjectStatusLabel(proj: VrfProject): 'Verified (PASS)' | 'Draft' | 'Needs Review' {
+  if (proj.equipment.length === 0) return 'Draft';
+  const sum = runProjectVerification(proj);
+  return sum.allChecksPassed ? 'Verified (PASS)' : 'Needs Review';
+}
+
+function toLocalProjectMeta(proj: VrfProject): SavedProjectMeta {
+  const status = proj.statusLabel || computeProjectStatusLabel(proj);
+  return {
+    id: 0,
+    projectKey: proj.id,
+    projectNumber: proj.details.projectNumber || '',
+    projectName: proj.details.projectName || 'Untitled VRF Project',
+    customerName: proj.details.customer?.name || '—',
+    siteAddress: proj.details.siteAddress || '',
+    projectDate: proj.details.date || '',
+    dischargeType:
+      proj.details.dischargeType === 'Side Discharge' ? 'Side Discharge' : 'Top Discharge',
+    systemMode: proj.details.designCondition?.systemType || 'Cooling Only',
+    updatedAt: proj.lastSavedAt || new Date().toISOString(),
+    lastOpenedAt: proj.lastOpenedAt || proj.lastSavedAt || new Date().toISOString(),
+    systemCount: proj.systems?.length ?? 0,
+    equipmentCount: proj.equipment?.length ?? 0,
+    pipeCount: proj.pipes?.length ?? 0,
+    status,
+    source: 'local',
+  };
+}
 
 type ActiveTab = 'designer' | 'dashboard' | 'schedule' | 'capacity' | 'report';
 
@@ -91,18 +169,37 @@ function generateUniqueEquipmentId(
 }
 
 export default function App() {
+  const [viewScreen, setViewScreen] = useState<'startup' | 'workspace'>('startup');
+  const [localRepo, setLocalRepo] = useState<Record<string, VrfProject>>(() => {
+    const repo = readLocalRepo();
+    try {
+      const legacySaved = localStorage.getItem(STORAGE_KEY);
+      if (legacySaved) {
+        const parsed = JSON.parse(legacySaved) as VrfProject;
+        if (
+          parsed?.id &&
+          parsed.details &&
+          !repo[parsed.id] &&
+          (parsed.equipment?.length > 0 ||
+            (parsed.details.projectName && parsed.details.projectName !== 'Untitled VRF Project'))
+        ) {
+          repo[parsed.id] = normalizeLoadedProject(parsed);
+          writeLocalRepo(repo);
+        }
+      }
+    } catch {
+      // Ignore legacy parse error
+    }
+    return repo;
+  });
+
   const [project, setProject] = useState<VrfProject>(() => {
     try {
       const saved = localStorage.getItem(STORAGE_KEY);
       if (saved) {
         const parsed = JSON.parse(saved) as VrfProject;
         if (parsed && Array.isArray(parsed.equipment) && Array.isArray(parsed.systems)) {
-          return {
-            ...parsed,
-            pipes: Array.isArray(parsed.pipes) ? parsed.pipes : [],
-            annotations: Array.isArray(parsed.annotations) ? parsed.annotations : [],
-            drawingSettings: parsed.drawingSettings || createBlankProject().drawingSettings,
-          };
+          return normalizeLoadedProject(parsed);
         }
       }
     } catch {
@@ -138,7 +235,12 @@ export default function App() {
   >(null);
   const [showUomModal, setShowUomModal] = useState(false);
   const [showDetailsModal, setShowDetailsModal] = useState(false);
-  const [showNewProjectWizard, setShowNewProjectWizard] = useState(false);
+  const [showNewOduModal, setShowNewOduModal] = useState(false);
+  const [newProjectDischarge, setNewProjectDischarge] = useState<
+    'Top Discharge' | 'Side Discharge' | null
+  >(null);
+  const [showNewDetailsModal, setShowNewDetailsModal] = useState(false);
+  const [editingSavedProject, setEditingSavedProject] = useState<VrfProject | null>(null);
   const [showDischargeModal, setShowDischargeModal] = useState(false);
   const [showCapacitySelectionModal, setShowCapacitySelectionModal] = useState(false);
   const [showTechnicalStandardsModal, setShowTechnicalStandardsModal] = useState(false);
@@ -164,7 +266,35 @@ export default function App() {
   // Derived real-time verification & counts
   const summary = useMemo(() => runProjectVerification(project), [project]);
 
-  // Persist local cache
+  // Combined saved project browser list (Cloud SQL takes precedence when signed in + Local multi-project store)
+  const mergedSavedProjects = useMemo<SavedProjectMeta[]>(() => {
+    const map = new Map<string, SavedProjectMeta>();
+    for (const proj of Object.values(localRepo)) {
+      if (proj?.id && proj.details) {
+        map.set(proj.id, toLocalProjectMeta(proj));
+      }
+    }
+    for (const cloudMeta of savedProjects) {
+      map.set(cloudMeta.projectKey, { ...cloudMeta, source: 'cloud' });
+    }
+    return Array.from(map.values());
+  }, [localRepo, savedProjects]);
+
+  const upsertLocalRepoProject = useCallback((target: VrfProject) => {
+    const enriched: VrfProject = {
+      ...target,
+      statusLabel: computeProjectStatusLabel(target),
+      lastSavedAt: target.lastSavedAt || new Date().toISOString(),
+    };
+    setLocalRepo((prev) => {
+      const next = { ...prev, [enriched.id]: enriched };
+      writeLocalRepo(next);
+      return next;
+    });
+    return enriched;
+  }, []);
+
+  // Persist active session cache
   useEffect(() => {
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(project));
@@ -299,14 +429,18 @@ export default function App() {
 
   const saveProjectToCloud = useCallback(
     async (targetProject: VrfProject = project, silent = false) => {
+      const enriched = upsertLocalRepoProject({
+        ...targetProject,
+        lastSavedAt: new Date().toISOString(),
+      });
       try {
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(targetProject));
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(enriched));
       } catch {
         // Ignore
       }
       if (!auth.currentUser) {
         if (!silent) {
-          notify('Saved locally. Sign in with Google to sync to Cloud workspace.');
+          notify(`Saved "${enriched.details.projectName}" to local project repository.`);
         }
         return;
       }
@@ -314,39 +448,41 @@ export default function App() {
         const res = await authFetch('/api/projects', {
           method: 'POST',
           body: JSON.stringify({
-            project: targetProject,
-            summary: runProjectVerification(targetProject),
+            project: enriched,
+            summary: runProjectVerification(enriched),
           }),
         });
         if (!res.ok) {
           const err = (await res.json().catch(() => ({}))) as { error?: string };
-          if (!silent) notify(err.error || 'Could not save project to Cloud.');
+          if (!silent) notify(err.error || 'Saved locally (Cloud sync error).');
           return;
         }
         await refreshCloudProjects();
-        if (!silent) notify(`Saved "${targetProject.details.projectName}" to Cloud workspace.`);
+        if (!silent) notify(`Saved "${enriched.details.projectName}" to Cloud workspace.`);
       } catch {
-        if (!silent) notify('Network error while saving project.');
+        if (!silent) notify('Saved locally (network error during Cloud sync).');
       }
     },
-    [notify, project, refreshCloudProjects]
+    [notify, project, refreshCloudProjects, upsertLocalRepoProject]
   );
 
-  // Debounced auto-save to Cloud SQL when signed in
+  // Debounced auto-save whenever actively working in the workspace
   useEffect(() => {
-    if (!user) return;
+    if (viewScreen !== 'workspace') return;
     const timer = window.setTimeout(() => {
       void saveProjectToCloud(project, true);
-    }, 3500);
+    }, 2200);
     return () => window.clearTimeout(timer);
-  }, [project, user, saveProjectToCloud]);
+  }, [project, viewScreen, saveProjectToCloud]);
 
   // Global Save / Open shortcuts
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
         e.preventDefault();
-        void saveProjectToCloud(project, false);
+        if (viewScreen === 'workspace') {
+          void saveProjectToCloud(project, false);
+        }
       } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'o') {
         e.preventDefault();
         setShowOpenProjectsModal(true);
@@ -354,7 +490,7 @@ export default function App() {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [project, saveProjectToCloud]);
+  }, [project, saveProjectToCloud, viewScreen]);
 
   const handleRecordExport = useCallback(
     async (fileName: string, fileType: string, byteSize: number) => {
@@ -1367,8 +1503,12 @@ export default function App() {
 
   const handleCreateProjectFromWizard = (details: ProjectDetails) => {
     const blank = createBlankProject();
+    const nowIso = new Date().toISOString();
     const nextProject: VrfProject = {
       ...blank,
+      lastSavedAt: nowIso,
+      lastOpenedAt: nowIso,
+      statusLabel: 'Draft',
       details,
       systems: blank.systems.map((s) => ({
         ...s,
@@ -1383,8 +1523,248 @@ export default function App() {
     setFutureHistory([]);
     setDesignerSubView('sld');
     setActiveTab('designer');
+    setViewScreen('workspace');
+    setShowNewDetailsModal(false);
+    setNewProjectDischarge(null);
+    void saveProjectToCloud(nextProject, true);
     notify(`Created "${details.projectName}" (${details.dischargeType}).`);
   };
+
+  const handleOpenProjectByKey = useCallback(
+    async (projectKey: string) => {
+      const applyOpenedProject = (raw: VrfProject) => {
+        const opened: VrfProject = {
+          ...normalizeLoadedProject(raw),
+          lastOpenedAt: new Date().toISOString(),
+        };
+        upsertLocalRepoProject(opened);
+        setProject(opened);
+        setSelectedSystemId('ALL');
+        setHighlightedRecordId(null);
+        setPastHistory([]);
+        setFutureHistory([]);
+        setDesignerSubView('sld');
+        setActiveTab('designer');
+        setViewScreen('workspace');
+        notify(`Opened "${opened.details.projectName}" — full editable drawing restored.`);
+      };
+
+      const isCloudProject = savedProjects.some((p) => p.projectKey === projectKey);
+      if (auth.currentUser && isCloudProject) {
+        try {
+          const res = await authFetch(`/api/projects/${encodeURIComponent(projectKey)}`);
+          if (res.ok) {
+            const data = (await res.json()) as { project: VrfProject };
+            applyOpenedProject(data.project);
+            await refreshCloudProjects();
+            return;
+          }
+        } catch {
+          // Fall back to local repository cache if offline
+        }
+      }
+
+      const localMatch = localRepo[projectKey];
+      if (localMatch) {
+        applyOpenedProject(localMatch);
+      } else {
+        notify('Could not locate saved project data.');
+      }
+    },
+    [localRepo, notify, refreshCloudProjects, savedProjects, upsertLocalRepoProject]
+  );
+
+  const handleEditProjectDetailsByKey = useCallback(
+    async (projectKey: string) => {
+      if (auth.currentUser && savedProjects.some((p) => p.projectKey === projectKey)) {
+        try {
+          const res = await authFetch(`/api/projects/${encodeURIComponent(projectKey)}`);
+          if (res.ok) {
+            const data = (await res.json()) as { project: VrfProject };
+            setEditingSavedProject(normalizeLoadedProject(data.project));
+            return;
+          }
+        } catch {
+          // Fall back to local repo
+        }
+      }
+      if (localRepo[projectKey]) {
+        setEditingSavedProject(normalizeLoadedProject(localRepo[projectKey]));
+      }
+    },
+    [localRepo, savedProjects]
+  );
+
+  const handleRenameProjectByKey = useCallback(
+    async (projectKey: string, newName: string) => {
+      const cleanName = newName.trim();
+      if (!cleanName) return;
+
+      if (localRepo[projectKey]) {
+        upsertLocalRepoProject({
+          ...localRepo[projectKey],
+          lastSavedAt: new Date().toISOString(),
+          details: { ...localRepo[projectKey].details, projectName: cleanName },
+        });
+      }
+
+      if (project.id === projectKey) {
+        setProject((prev) => ({
+          ...prev,
+          lastSavedAt: new Date().toISOString(),
+          details: { ...prev.details, projectName: cleanName },
+        }));
+      }
+
+      if (auth.currentUser) {
+        try {
+          const res = await authFetch(
+            `/api/projects/${encodeURIComponent(projectKey)}/rename`,
+            {
+              method: 'PATCH',
+              body: JSON.stringify({ projectName: cleanName }),
+            }
+          );
+          if (res.ok) {
+            await refreshCloudProjects();
+          }
+        } catch {
+          // Local rename already applied
+        }
+      }
+      notify(`Renamed project to "${cleanName}".`);
+    },
+    [localRepo, notify, project.id, refreshCloudProjects, upsertLocalRepoProject]
+  );
+
+  const handleDuplicateProjectByKey = useCallback(
+    async (projectKey: string) => {
+      const source = localRepo[projectKey];
+      if (auth.currentUser && savedProjects.some((p) => p.projectKey === projectKey)) {
+        try {
+          const res = await authFetch(
+            `/api/projects/${encodeURIComponent(projectKey)}/duplicate`,
+            { method: 'POST', body: JSON.stringify({}) }
+          );
+          if (res.ok) {
+            const data = (await res.json()) as { project?: VrfProject };
+            if (data.project) upsertLocalRepoProject(normalizeLoadedProject(data.project));
+            await refreshCloudProjects();
+            notify('Duplicated saved project.');
+            return;
+          }
+        } catch {
+          // Fallback to local duplicate
+        }
+      }
+      if (source) {
+        const nowIso = new Date().toISOString();
+        const cloned: VrfProject = {
+          ...structuredClone(source),
+          id: `proj-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+          lastSavedAt: nowIso,
+          lastOpenedAt: nowIso,
+          details: {
+            ...source.details,
+            projectName: `${source.details.projectName} (Copy)`,
+          },
+        };
+        upsertLocalRepoProject(cloned);
+        notify(`Duplicated "${source.details.projectName}".`);
+      }
+    },
+    [localRepo, notify, refreshCloudProjects, savedProjects, upsertLocalRepoProject]
+  );
+
+  const handleDeleteProjectByKey = useCallback(
+    async (projectKey: string) => {
+      setLocalRepo((prev) => {
+        const next = { ...prev };
+        delete next[projectKey];
+        writeLocalRepo(next);
+        return next;
+      });
+      if (auth.currentUser) {
+        try {
+          await authFetch(`/api/projects/${encodeURIComponent(projectKey)}`, {
+            method: 'DELETE',
+          });
+          await refreshCloudProjects();
+        } catch {
+          // Ignore network error
+        }
+      }
+      notify('Deleted saved project.');
+    },
+    [notify, refreshCloudProjects]
+  );
+
+  const handleImportProjectFile = useCallback(
+    async (importedRaw: VrfProject) => {
+      const normalized = normalizeLoadedProject(importedRaw);
+      const nowIso = new Date().toISOString();
+      const collisionExists =
+        Boolean(localRepo[normalized.id]) ||
+        savedProjects.some((p) => p.projectKey === normalized.id);
+      const safeProject: VrfProject = {
+        ...normalized,
+        id: collisionExists
+          ? `proj-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`
+          : normalized.id || `proj-${Date.now()}`,
+        lastSavedAt: nowIso,
+        lastOpenedAt: nowIso,
+      };
+      await saveProjectToCloud(safeProject, true);
+      setProject(safeProject);
+      setSelectedSystemId('ALL');
+      setHighlightedRecordId(null);
+      setPastHistory([]);
+      setFutureHistory([]);
+      setDesignerSubView('sld');
+      setActiveTab('designer');
+      setViewScreen('workspace');
+      setShowOpenProjectsModal(false);
+      notify(`Imported and opened "${safeProject.details.projectName}".`);
+    },
+    [localRepo, notify, saveProjectToCloud, savedProjects]
+  );
+
+  const handleLoadTemplateProject = useCallback(
+    (kind: 'blank' | 'verified' | 'audit') => {
+      const base =
+        kind === 'blank'
+          ? createBlankProject()
+          : kind === 'verified'
+          ? createVerifiedReferenceProject()
+          : createAuditSampleProject();
+      const nowIso = new Date().toISOString();
+      const stamped: VrfProject = {
+        ...base,
+        lastSavedAt: nowIso,
+        lastOpenedAt: nowIso,
+      };
+      upsertLocalRepoProject(stamped);
+      setProject(stamped);
+      setSelectedSystemId(stamped.systems.length > 1 ? 'ALL' : stamped.systems[0]?.id || 'SYS-1');
+      setHighlightedRecordId(null);
+      setPastHistory([]);
+      setFutureHistory([]);
+      setDesignerSubView('sld');
+      setActiveTab('designer');
+      setViewScreen('workspace');
+      setShowOpenProjectsModal(false);
+      notify(`Opened template "${stamped.details.projectName}".`);
+    },
+    [notify, upsertLocalRepoProject]
+  );
+
+  const handleCloseToStartup = useCallback(() => {
+    void saveProjectToCloud(project, true);
+    setOpenMenu(null);
+    setHighlightedRecordId(null);
+    setViewScreen('startup');
+    notify('Closed project workspace. Returned to Startup Screen.');
+  }, [notify, project, saveProjectToCloud]);
 
   const handleSwitchDischargeType = (nextDischarge: 'Top Discharge' | 'Side Discharge') => {
     updateProject((prev) => {
@@ -1808,8 +2188,39 @@ export default function App() {
   const activeSystemObj =
     project.systems.find((s) => s.id === selectedSystemId) || null;
 
+  const newProjectDefaultDetails = useMemo<ProjectDetails>(() => {
+    const blank = createBlankProject().details;
+    return {
+      ...blank,
+      projectName: '',
+      projectNumber: `BSL-${new Date().getFullYear()}-${String(mergedSavedProjects.length + 1).padStart(3, '0')}`,
+      dischargeType: newProjectDischarge || 'Top Discharge',
+    };
+  }, [mergedSavedProjects.length, newProjectDischarge]);
+
   return (
-    <div className="min-h-screen bg-[#ECEEF2] text-slate-900 flex flex-col">
+    <>
+      {viewScreen === 'startup' ? (
+        <StartupScreen
+          recentProjects={mergedSavedProjects}
+          loadingProjects={loadingCloudProjects}
+          isSignedIn={Boolean(user)}
+          userLabel={user?.displayName || user?.email}
+          onSignIn={() => void signInWithGoogle()}
+          onSignOut={() => void logOut()}
+          onNewProject={() => {
+            setNewProjectDischarge(null);
+            setShowNewOduModal(true);
+          }}
+          onOpenExistingProjects={() => setShowOpenProjectsModal(true)}
+          onOpenProjectByKey={(key) => void handleOpenProjectByKey(key)}
+          onLoadTemplate={handleLoadTemplateProject}
+          onOpenStandardsDb={() => setShowTechnicalStandardsModal(true)}
+          onOpenUserManual={() => setShowUserManualModal(true)}
+          onImportProjectFile={(imported) => void handleImportProjectFile(imported)}
+        />
+      ) : (
+        <div className="min-h-screen bg-[#ECEEF2] text-slate-900 flex flex-col">
       {/* Top Desktop Title Strip (Blue Star VRF VS ver 1.2) */}
       <header className="bg-[#001B6B] text-white border-b border-[#00124A] sticky top-0 z-30">
         <div className="w-full px-3 h-9 flex items-center justify-between gap-3">
@@ -1881,6 +2292,15 @@ export default function App() {
 
             <button
               type="button"
+              onClick={handleCloseToStartup}
+              title="Close active project and return to Startup Screen"
+              className="px-2 py-1 text-[11px] font-medium border border-white/25 bg-white/10 hover:bg-white/20 text-white rounded-[2px] whitespace-nowrap"
+            >
+              Startup Screen
+            </button>
+
+            <button
+              type="button"
               onClick={() => setShowFinalExportModal(true)}
               className="px-2.5 py-1 text-[11px] font-semibold bg-amber-400 hover:bg-amber-300 text-slate-950 border border-amber-500 rounded-[2px] inline-flex items-center gap-1 whitespace-nowrap"
             >
@@ -1915,17 +2335,19 @@ export default function App() {
                   <button
                     type="button"
                     onClick={() => {
-                      setShowNewProjectWizard(true);
+                      setNewProjectDischarge(null);
+                      setShowNewOduModal(true);
                       setOpenMenu(null);
                     }}
                     className="w-full text-left px-3 py-1.5 hover:bg-[#001B6B] hover:text-white text-[#001B6B] font-semibold"
                   >
-                    New Project Wizard...
+                    New Project...
                   </button>
                   <button
                     type="button"
                     onClick={() => {
-                      setProject(createBlankProject());
+                      const blank = createBlankProject();
+                      setProject(blank);
                       setSelectedSystemId('SYS-1');
                       setHighlightedRecordId(null);
                       setPastHistory([]);
@@ -1946,7 +2368,7 @@ export default function App() {
                     }}
                     className="w-full text-left px-3 py-1.5 hover:bg-[#001B6B] hover:text-white text-slate-800 flex justify-between"
                   >
-                    <span>Open Project...</span>
+                    <span>Open Existing Project...</span>
                     <span className="opacity-70 font-mono text-[10px]">Ctrl+O</span>
                   </button>
                   <div className="my-0.5 border-t border-[#CBD5E1]" />
@@ -1987,11 +2409,13 @@ export default function App() {
                     type="button"
                     onClick={() => {
                       const copyName = `${project.details.projectName} (Copy)`;
+                      const nowIso = new Date().toISOString();
                       const copyProj: VrfProject = {
                         ...structuredClone(project),
                         id: `proj-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
                         details: { ...project.details, projectName: copyName },
-                        lastSavedAt: new Date().toISOString(),
+                        lastSavedAt: nowIso,
+                        lastOpenedAt: nowIso,
                       };
                       setProject(copyProj);
                       void saveProjectToCloud(copyProj, false);
@@ -2014,16 +2438,10 @@ export default function App() {
                   </button>
                   <button
                     type="button"
-                    onClick={() => {
-                      setProject(createBlankProject());
-                      setSelectedSystemId('SYS-1');
-                      setHighlightedRecordId(null);
-                      setOpenMenu(null);
-                      notify('Closed active project.');
-                    }}
-                    className="w-full text-left px-3 py-1.5 hover:bg-[#001B6B] hover:text-white text-slate-800"
+                    onClick={handleCloseToStartup}
+                    className="w-full text-left px-3 py-1.5 hover:bg-[#001B6B] hover:text-white text-slate-800 font-medium"
                   >
-                    Close Project
+                    Close Project (Startup Screen)
                   </button>
                   <div className="my-0.5 border-t border-[#CBD5E1]" />
                   <button
@@ -2038,12 +2456,7 @@ export default function App() {
                   </button>
                   <button
                     type="button"
-                    onClick={() => {
-                      setProject(createBlankProject());
-                      setOpenMenu(null);
-                      setActiveTab('designer');
-                      notify('Exited current workspace session.');
-                    }}
+                    onClick={handleCloseToStartup}
                     className="w-full text-left px-3 py-1.5 hover:bg-[#001B6B] hover:text-white text-slate-600"
                   >
                     Exit Workspace
@@ -2634,6 +3047,19 @@ export default function App() {
                 },
               }))
             }
+            onZoomChange={(nextZoom) =>
+              setProject((prev) =>
+                prev.drawingSettings.savedZoom === nextZoom
+                  ? prev
+                  : {
+                      ...prev,
+                      drawingSettings: {
+                        ...prev.drawingSettings,
+                        savedZoom: nextZoom,
+                      },
+                    }
+              )
+            }
             onOpenCapacitySelection={() => setShowCapacitySelectionModal(true)}
           />
         )}
@@ -2699,8 +3125,10 @@ export default function App() {
           />
         )}
       </main>
+        </div>
+      )}
 
-      {/* Modals */}
+      {/* Modals shared across Startup Screen and CAD Workspace */}
       {showUomModal && (
         <UomSettingsModal
           uom={project.uom}
@@ -2751,71 +3179,80 @@ export default function App() {
         />
       )}
 
+      {/* Modals shared across Startup Screen and CAD Workspace */}
       {showOpenProjectsModal && (
-        <CloudProjectsModal
+        <OpenExistingProjectBrowserModal
           isSignedIn={Boolean(user)}
-          savedProjects={savedProjects}
+          savedProjects={mergedSavedProjects}
           loading={loadingCloudProjects}
           currentProjectId={project.id}
           onSignIn={() => void signInWithGoogle()}
-          onOpenCloudProject={async (projectKey) => {
-            try {
-              const res = await authFetch(`/api/projects/${encodeURIComponent(projectKey)}`);
-              if (res.ok) {
-                const data = (await res.json()) as { project: VrfProject };
-                setProject(data.project);
-                setSelectedSystemId('ALL');
-                setHighlightedRecordId(null);
-                setPastHistory([]);
-                setFutureHistory([]);
-                notify(`Opened "${data.project.details.projectName}".`);
-              }
-            } catch {
-              notify('Failed to load project from workspace.');
-            }
-          }}
-          onDuplicateCloudProject={async (projectKey) => {
-            try {
-              const res = await authFetch(
-                `/api/projects/${encodeURIComponent(projectKey)}/duplicate`,
-                { method: 'POST', body: JSON.stringify({}) }
-              );
-              if (res.ok) {
-                await refreshCloudProjects();
-                notify('Duplicated saved project.');
-              }
-            } catch {
-              notify('Could not duplicate project.');
-            }
-          }}
-          onDeleteCloudProject={async (projectKey) => {
-            try {
-              const res = await authFetch(`/api/projects/${encodeURIComponent(projectKey)}`, {
-                method: 'DELETE',
-              });
-              if (res.ok) {
-                await refreshCloudProjects();
-                notify('Deleted saved project.');
-              }
-            } catch {
-              notify('Could not delete project.');
-            }
-          }}
-          onLoadTemplate={(kind) => {
-            const next =
-              kind === 'blank'
-                ? createBlankProject()
-                : kind === 'verified'
-                ? createVerifiedReferenceProject()
-                : createAuditSampleProject();
-            setProject(next);
-            setSelectedSystemId('ALL');
-            setHighlightedRecordId(null);
-            setPastHistory([]);
-            setFutureHistory([]);
-            notify(`Loaded ${next.details.projectName}.`);
-          }}
+          onOpenProject={(key) => void handleOpenProjectByKey(key)}
+          onEditProjectDetails={(key) => void handleEditProjectDetailsByKey(key)}
+          onRenameProject={(key, newName) => handleRenameProjectByKey(key, newName)}
+          onDuplicateProject={(key) => handleDuplicateProjectByKey(key)}
+          onDeleteProject={(key) => handleDeleteProjectByKey(key)}
+          onImportProject={(imported) => handleImportProjectFile(imported)}
+          onLoadTemplate={handleLoadTemplateProject}
           onClose={() => setShowOpenProjectsModal(false)}
+        />
+      )}
+
+      {showNewOduModal && (
+        <NewProjectOduSelectionModal
+          catalog={catalog}
+          initialSelection={newProjectDischarge}
+          onNext={(chosen) => {
+            setNewProjectDischarge(chosen);
+            setShowNewOduModal(false);
+            setShowNewDetailsModal(true);
+          }}
+          onClose={() => {
+            setShowNewOduModal(false);
+            setNewProjectDischarge(null);
+          }}
+        />
+      )}
+
+      {showNewDetailsModal && newProjectDischarge && (
+        <ProjectDetailsModal
+          details={newProjectDefaultDetails}
+          mode="new"
+          titleOverride={`New Project — Project and Customer Details (${newProjectDischarge})`}
+          onBack={() => {
+            setShowNewDetailsModal(false);
+            setShowNewOduModal(true);
+          }}
+          onSave={handleCreateProjectFromWizard}
+          onClose={() => {
+            setShowNewDetailsModal(false);
+            setNewProjectDischarge(null);
+          }}
+        />
+      )}
+
+      {editingSavedProject && (
+        <ProjectDetailsModal
+          details={editingSavedProject.details}
+          mode="edit"
+          titleOverride={`Edit Project Details — ${editingSavedProject.details.projectName}`}
+          onSave={(nextDetails) => {
+            const updated: VrfProject = {
+              ...editingSavedProject,
+              details: nextDetails,
+              systems: editingSavedProject.systems.map((s) => ({
+                ...s,
+                dischargeType: nextDetails.dischargeType,
+              })),
+              lastSavedAt: new Date().toISOString(),
+            };
+            void saveProjectToCloud(updated, false);
+            if (project.id === updated.id) {
+              setProject(updated);
+            }
+            setEditingSavedProject(null);
+          }}
+          onClose={() => setEditingSavedProject(null)}
         />
       )}
 
@@ -2896,12 +3333,15 @@ export default function App() {
         <BackupRestoreModal
           project={project}
           onRestoreProject={(restored) => {
-            setProject(restored);
+            const norm = normalizeLoadedProject(restored);
+            setProject(norm);
+            upsertLocalRepoProject(norm);
             setSelectedSystemId('ALL');
             setHighlightedRecordId(null);
             setPastHistory([]);
             setFutureHistory([]);
-            notify(`Restored backup "${restored.details.projectName}".`);
+            setViewScreen('workspace');
+            notify(`Restored backup "${norm.details.projectName}".`);
           }}
           onRecordExport={handleRecordExport}
           onClose={() => setShowBackupModal(false)}
@@ -2910,15 +3350,6 @@ export default function App() {
 
       {showUserManualModal && (
         <UserManualModal onClose={() => setShowUserManualModal(false)} />
-      )}
-
-      {showNewProjectWizard && (
-        <NewProjectWizardModal
-          initialDetails={project.details}
-          catalog={catalog}
-          onCreateProject={handleCreateProjectFromWizard}
-          onClose={() => setShowNewProjectWizard(false)}
-        />
       )}
 
       {showDischargeModal && (
@@ -3007,6 +3438,6 @@ export default function App() {
           {toastMessage}
         </div>
       )}
-    </div>
+    </>
   );
 }

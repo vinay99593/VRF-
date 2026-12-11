@@ -110,6 +110,7 @@ interface EquipmentDesignerProps {
   canRedo: boolean;
   onToggleGrid: () => void;
   onToggleSnap: () => void;
+  onZoomChange?: (zoom: number) => void;
   onOpenCapacitySelection?: () => void;
 }
 
@@ -173,6 +174,7 @@ export const EquipmentDesigner: React.FC<EquipmentDesignerProps> = ({
   canRedo,
   onToggleGrid,
   onToggleSnap,
+  onZoomChange,
   onOpenCapacitySelection,
 }) => {
   const effectiveCatalog = catalog.length ? catalog : VRF_CATALOG;
@@ -186,7 +188,7 @@ export const EquipmentDesigner: React.FC<EquipmentDesignerProps> = ({
   const [drawingMode, setDrawingMode] = useState<'sld' | 'floor'>(initialSubView);
   const [tool, setTool] = useState<ToolMode>({ kind: 'select' });
   const [activeFloor, setActiveFloor] = useState<string>('ALL');
-  const [zoom, setZoom] = useState<number>(1);
+  const [zoom, setZoom] = useState<number>(() => project.drawingSettings.savedZoom ?? 1);
   const [worldBounds, setWorldBounds] = useState<{
     minX: number;
     minY: number;
@@ -304,6 +306,18 @@ export const EquipmentDesigner: React.FC<EquipmentDesignerProps> = ({
   useEffect(() => {
     setDrawingMode(initialSubView);
   }, [initialSubView]);
+
+  // Restore saved zoom whenever opening or switching projects
+  useEffect(() => {
+    setZoom(project.drawingSettings.savedZoom ?? 1);
+  }, [project.id]);
+
+  // Sync zoom adjustments back into drawingSettings without cluttering undo history
+  useEffect(() => {
+    if (onZoomChange && project.drawingSettings.savedZoom !== zoom) {
+      onZoomChange(zoom);
+    }
+  }, [zoom, onZoomChange, project.drawingSettings.savedZoom]);
 
   // Keep single highlightedRecordId synchronized into selectedRecordIds
   useEffect(() => {
