@@ -570,10 +570,10 @@ export default function App() {
         equipmentId: newEqId,
         connected: source.category === 'OUTDOOR_UNIT',
         parentId: undefined,
-        sldX: Math.min(1150, source.sldX + 45),
-        sldY: Math.min(620, source.sldY + 40),
-        floorX: Math.min(950, source.floorX + 45),
-        floorY: Math.min(540, source.floorY + 35),
+        sldX: source.sldX + 45,
+        sldY: source.sldY + 40,
+        floorX: source.floorX + 45,
+        floorY: source.floorY + 35,
       };
 
       const nextReqs = prev.requirements.map((r) =>
@@ -724,10 +724,10 @@ export default function App() {
           equipmentId: newEqId,
           connected: source.category === 'OUTDOOR_UNIT',
           parentId: undefined,
-          sldX: Math.min(1320, source.sldX + 40),
-          sldY: Math.min(720, source.sldY + 35),
-          floorX: Math.min(1150, source.floorX + 40),
-          floorY: Math.min(640, source.floorY + 35),
+          sldX: source.sldX + 40,
+          sldY: source.sldY + 35,
+          floorX: source.floorX + 40,
+          floorY: source.floorY + 35,
         };
         running.push(clone);
         clones.push(clone);
@@ -1809,10 +1809,10 @@ export default function App() {
     project.systems.find((s) => s.id === selectedSystemId) || null;
 
   return (
-    <div className="min-h-screen bg-[#F8FAFC] text-slate-900 flex flex-col">
+    <div className="min-h-screen bg-[#ECEEF2] text-slate-900 flex flex-col">
       {/* Top Title Bar (Matching VRF VS ver 1.2 Desktop Header) */}
-      <header className="bg-white border-b border-slate-200 sticky top-0 z-30">
-        <div className="max-w-[1520px] mx-auto px-4 h-11 flex items-center justify-between gap-4">
+      <header className="bg-white border-b border-[#94A3B8] sticky top-0 z-30">
+        <div className="w-full px-3 h-10 flex items-center justify-between gap-4">
           <div className="flex items-center gap-2.5 shrink-0 min-w-0">
             <a
               href="#top"
@@ -1820,7 +1820,7 @@ export default function App() {
                 e.preventDefault();
                 setActiveTab('designer');
               }}
-              className="text-sm font-bold tracking-tight text-[#0B2C52] whitespace-nowrap"
+              className="text-sm font-bold tracking-tight text-[#001B6B] whitespace-nowrap"
             >
               BLUE STAR <span className="text-[#0052A5]">VRF VS ver {project.version}</span>
             </a>
@@ -1832,7 +1832,7 @@ export default function App() {
             </span>
           </div>
 
-          <nav className="hidden md:flex items-center gap-5 text-xs font-medium text-slate-600">
+          <nav className="hidden md:flex items-center gap-4 text-xs font-medium text-slate-700">
             {[
               { id: 'designer', label: 'SLD & Floor Layout' },
               { id: 'dashboard', label: 'Accuracy Dashboard' },
@@ -1846,7 +1846,7 @@ export default function App() {
                 onClick={() => setActiveTab(item.id as ActiveTab)}
                 className={`py-2 transition-colors whitespace-nowrap shrink-0 border-b-2 ${
                   activeTab === item.id
-                    ? 'text-[#0B2C52] border-[#0052A5] font-semibold'
+                    ? 'text-[#001B6B] border-[#001B6B] font-semibold'
                     : 'border-transparent hover:text-slate-900 hover:border-slate-300'
                 }`}
               >
@@ -1861,7 +1861,7 @@ export default function App() {
                 type="button"
                 onClick={() => void logOut()}
                 title={user.email || 'Signed in'}
-                className="px-2.5 py-1.5 text-xs font-medium border border-slate-200 hover:bg-slate-50 text-slate-700 rounded inline-flex items-center gap-1.5"
+                className="px-2.5 py-1 text-xs font-medium border border-[#94A3B8] hover:bg-slate-100 text-slate-800 rounded-[2px] inline-flex items-center gap-1.5"
               >
                 <LogOut className="w-3.5 h-3.5 text-slate-500" />
                 <span className="hidden sm:inline max-w-[110px] truncate">
@@ -1872,7 +1872,7 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => void signInWithGoogle()}
-                className="px-2.5 py-1.5 text-xs font-medium border border-slate-300 hover:bg-slate-50 text-slate-800 rounded inline-flex items-center gap-1.5 whitespace-nowrap"
+                className="px-2.5 py-1 text-xs font-medium border border-[#94A3B8] hover:bg-slate-100 text-slate-800 rounded-[2px] inline-flex items-center gap-1.5 whitespace-nowrap"
               >
                 <LogIn className="w-3.5 h-3.5 text-[#0052A5]" />
                 Sign In
@@ -1882,7 +1882,7 @@ export default function App() {
             <button
               type="button"
               onClick={() => setShowFinalExportModal(true)}
-              className="px-3.5 py-1.5 text-xs font-medium bg-[#0052A5] hover:bg-[#004185] text-white rounded inline-flex items-center gap-1.5 whitespace-nowrap"
+              className="px-3 py-1 text-xs font-medium bg-[#001B6B] hover:bg-[#0B2C52] text-white rounded-[2px] inline-flex items-center gap-1.5 whitespace-nowrap"
             >
               <FileDown className="w-3.5 h-3.5" />
               Export Hub
@@ -1892,19 +1892,19 @@ export default function App() {
       </header>
 
       {/* Desktop Engineering Menu Bar (File | Project | Drawing | Products | Settings | Utilities | View Output | User Manual) */}
-      <div ref={menuContainerRef} className="bg-white border-b border-slate-200">
-        <div className="max-w-[1520px] mx-auto px-5 py-1.5 flex flex-wrap items-center justify-between gap-3">
-          <div className="flex flex-wrap items-center gap-1.5 text-xs">
+      <div ref={menuContainerRef} className="bg-[#DDE2E9] border-b border-[#94A3B8]">
+        <div className="w-full px-3 py-1 flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center gap-1 text-xs">
             {/* FILE MENU */}
             <div className="relative">
               <button
                 type="button"
                 onClick={() => setOpenMenu(openMenu === 'file' ? null : 'file')}
-                className="px-2.5 py-1.5 rounded border border-slate-200 hover:bg-slate-50 text-slate-800 font-medium inline-flex items-center gap-1 whitespace-nowrap"
+                className="px-2 py-1 rounded-[2px] border border-transparent hover:border-[#94A3B8] hover:bg-white text-slate-900 font-medium inline-flex items-center gap-1 whitespace-nowrap"
               >
-                <FolderOpen className="w-3.5 h-3.5 text-[#0B2C52]" />
+                <FolderOpen className="w-3.5 h-3.5 text-[#001B6B]" />
                 File
-                <ChevronDown className="w-3 h-3 text-slate-400" />
+                <ChevronDown className="w-3 h-3 text-slate-500" />
               </button>
               {openMenu === 'file' && (
                 <div className="absolute left-0 mt-1 w-64 bg-white border border-slate-200 rounded-md shadow-lg py-1 z-40">
@@ -2541,8 +2541,14 @@ export default function App() {
         ))}
       </div>
 
-      {/* Main Workspace */}
-      <main className="flex-1 max-w-[1520px] w-full mx-auto px-5 py-4">
+      {/* Main Workspace (Full-width CAD canvas for Drawing mode) */}
+      <main
+        className={
+          activeTab === 'designer'
+            ? 'flex-1 w-full px-2 py-1.5'
+            : 'flex-1 max-w-[1520px] w-full mx-auto px-5 py-4'
+        }
+      >
         {activeTab === 'designer' && (
           <EquipmentDesigner
             project={project}

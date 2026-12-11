@@ -20,7 +20,7 @@ export const CAD_TOOLBAR_ITEMS: ToolbarSymbolItem[] = [
   { id: '2way', label: '2-Way Cassette', shortLabel: '2-Way', category: 'INDOOR_UNIT', typeName: '2-Way Cassette', defaultModel: 'V2W-18' },
   { id: 'compact', label: 'Compact Indoor Unit', shortLabel: 'Compact', category: 'INDOOR_UNIT', typeName: 'Compact', defaultModel: 'VCC08' },
   { id: '4way', label: '4-Way Cassette', shortLabel: '4-Way', category: 'INDOOR_UNIT', typeName: '4-Way Cassette', defaultModel: 'VLC18' },
-  { id: 'concealed', label: 'Concealed Ductable', shortLabel: 'Concealed', category: 'INDOOR_UNIT', typeName: 'Concealed Ductable', defaultModel: 'DCD36' },
+  { id: 'concealed', label: 'Concealed Ductable', shortLabel: 'Concealed Ductable', category: 'INDOOR_UNIT', typeName: 'Concealed Ductable', defaultModel: 'DCD36' },
   { id: 'ductable', label: 'Ductable Indoor Unit', shortLabel: 'Ductable', category: 'INDOOR_UNIT', typeName: 'Ductable', defaultModel: 'DSD48' },
   { id: 'dfm', label: 'Ducted Floor Mounted (DFM)', shortLabel: 'DFM', category: 'INDOOR_UNIT', typeName: 'DFM', defaultModel: 'DFM-60' },
   { id: 'tfa', label: 'Treated Fresh Air Unit (TFA)', shortLabel: 'TFA', category: 'INDOOR_UNIT', typeName: 'Fresh Air Unit', defaultModel: 'VTFA-56' },
@@ -64,28 +64,143 @@ export const CadEquipmentSymbol: React.FC<{
   if (category === 'OUTDOOR_UNIT') {
     return (
       <svg width={size} height={size} viewBox="0 0 36 36" fill="none">
-        <rect x="4" y="4" width="28" height="28" rx="2" stroke={stroke} strokeWidth="2" fill="#EFF6FF" />
-        <circle cx="14" cy="14" r="5" stroke={stroke} strokeWidth="1.6" />
-        <circle cx="24" cy="14" r="4" stroke={stroke} strokeWidth="1.4" />
-        <line x1="7" y1="25" x2="29" y2="25" stroke={stroke} strokeWidth="1.5" />
-        <line x1="7" y1="28" x2="29" y2="28" stroke={stroke} strokeWidth="1.2" />
+        <rect x="4" y="4" width="28" height="28" rx="1.5" stroke={stroke} strokeWidth="1.8" fill="#EFF6FF" />
+        <circle cx="13.5" cy="13.5" r="5.2" stroke={stroke} strokeWidth="1.5" fill="#DBEAFE" />
+        <circle cx="24" cy="13.5" r="4" stroke={stroke} strokeWidth="1.3" fill="#DBEAFE" />
+        <line x1="7" y1="23" x2="29" y2="23" stroke={stroke} strokeWidth="1.4" />
+        <line x1="7" y1="26.5" x2="29" y2="26.5" stroke={stroke} strokeWidth="1.2" />
+        <line x1="7" y1="29.5" x2="29" y2="29.5" stroke={stroke} strokeWidth="1" />
       </svg>
     );
   }
   if (category === 'REFRIGERANT_ACCESSORY' || type === 'Y Branch' || type === 'Branch Joint' || type === 'Refnet Joint' || type === 'Header') {
     return (
       <svg width={size} height={size} viewBox="0 0 36 36" fill="none">
-        <path d="M5 18 H16 L28 9 M16 18 L28 27" stroke={stroke} strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" />
-        <circle cx="16" cy="18" r="3" fill={stroke} />
+        <path d="M4 18 H15 L29 8 M15 18 L29 28" stroke={stroke} strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
+        <rect x="13" y="15" width="5" height="6" rx="1" fill="#0052A5" />
+        <circle cx="4" cy="18" r="2" fill={stroke} />
+        <circle cx="29" cy="8" r="2" fill={stroke} />
+        <circle cx="29" cy="28" r="2" fill={stroke} />
       </svg>
     );
   }
   if (type === 'Liquid' || category === 'PIPE') {
     return (
       <svg width={size} height={size} viewBox="0 0 36 36" fill="none">
-        <path d="M5 26 H16 V10 H31" stroke={stroke} strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" />
-        <circle cx="5" cy="26" r="2.5" fill={stroke} />
-        <circle cx="31" cy="10" r="2.5" fill={stroke} />
+        <path d="M4 27 H15 V9 H32" stroke="#0052A5" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" />
+        <path d="M8 31 H19 V13 H32" stroke="#0EA5E9" strokeWidth="1.5" strokeDasharray="3 2" strokeLinecap="round" strokeLinejoin="round" />
+        <circle cx="4" cy="27" r="2.2" fill={stroke} />
+        <circle cx="32" cy="9" r="2.2" fill={stroke} />
+      </svg>
+    );
+  }
+  if (type === '1-Way Cassette') {
+    return (
+      <svg width={size} height={size} viewBox="0 0 36 36" fill="none">
+        <rect x="4" y="9" width="28" height="18" rx="1.5" stroke={stroke} strokeWidth="1.7" fill="#FFFFFF" />
+        <rect x="8" y="13" width="20" height="5" fill="#DBEAFE" stroke={stroke} strokeWidth="1.1" />
+        <path d="M12 23 H24 M18 20 V25" stroke="#0052A5" strokeWidth="1.4" />
+      </svg>
+    );
+  }
+  if (type === '2-Way Cassette') {
+    return (
+      <svg width={size} height={size} viewBox="0 0 36 36" fill="none">
+        <rect x="4" y="7" width="28" height="22" rx="1.5" stroke={stroke} strokeWidth="1.7" fill="#FFFFFF" />
+        <rect x="7" y="10" width="22" height="4" fill="#DBEAFE" stroke={stroke} strokeWidth="1" />
+        <rect x="10" y="16" width="16" height="4" fill="#EFF6FF" stroke={stroke} strokeWidth="1" />
+        <rect x="7" y="22" width="22" height="4" fill="#DBEAFE" stroke={stroke} strokeWidth="1" />
+      </svg>
+    );
+  }
+  if (type === 'Compact') {
+    return (
+      <svg width={size} height={size} viewBox="0 0 36 36" fill="none">
+        <rect x="7" y="7" width="22" height="22" rx="2" stroke={stroke} strokeWidth="1.7" fill="#FFFFFF" />
+        <rect x="12" y="12" width="12" height="12" stroke={stroke} strokeWidth="1.2" fill="#DBEAFE" />
+        <path d="M18 8 V11 M18 25 V28 M8 18 H11 M25 18 H28" stroke="#0052A5" strokeWidth="1.5" />
+      </svg>
+    );
+  }
+  if (type === '4-Way Cassette') {
+    return (
+      <svg width={size} height={size} viewBox="0 0 36 36" fill="none">
+        <rect x="4" y="4" width="28" height="28" rx="1.5" stroke={stroke} strokeWidth="1.8" fill="#FFFFFF" />
+        <rect x="10" y="10" width="16" height="16" stroke={stroke} strokeWidth="1.3" fill="#EFF6FF" />
+        <path d="M18 5 V9 M18 27 V31 M5 18 H9 M27 18 H31" stroke="#0052A5" strokeWidth="1.8" />
+        <circle cx="18" cy="18" r="2.2" fill={stroke} />
+      </svg>
+    );
+  }
+  if (type === 'Concealed Ductable') {
+    return (
+      <svg width={size} height={size} viewBox="0 0 36 36" fill="none">
+        <rect x="4" y="10" width="28" height="16" stroke={stroke} strokeWidth="1.7" fill="#F8FAFC" />
+        <path d="M4 10 L13 26 M13 10 L4 26" stroke={stroke} strokeWidth="1.2" opacity="0.65" />
+        <rect x="16" y="12" width="12" height="12" fill="#DBEAFE" stroke={stroke} strokeWidth="1.2" />
+        <path d="M32 14 H35 M32 22 H35" stroke={stroke} strokeWidth="1.4" />
+      </svg>
+    );
+  }
+  if (type === 'Ductable') {
+    return (
+      <svg width={size} height={size} viewBox="0 0 36 36" fill="none">
+        <rect x="3" y="8" width="30" height="20" stroke={stroke} strokeWidth="1.8" fill="#F8FAFC" />
+        <line x1="12" y1="8" x2="12" y2="28" stroke={stroke} strokeWidth="1.3" />
+        <circle cx="22" cy="18" r="5.5" stroke="#0052A5" strokeWidth="1.5" fill="#DBEAFE" />
+        <path d="M5 13 L10 23 M10 13 L5 23" stroke={stroke} strokeWidth="1.1" />
+      </svg>
+    );
+  }
+  if (type === 'DFM') {
+    return (
+      <svg width={size} height={size} viewBox="0 0 36 36" fill="none">
+        <rect x="7" y="4" width="22" height="28" rx="1.5" stroke={stroke} strokeWidth="1.8" fill="#F8FAFC" />
+        <rect x="10" y="7" width="16" height="6" stroke={stroke} strokeWidth="1.2" fill="#DBEAFE" />
+        <line x1="10" y1="17" x2="26" y2="17" stroke={stroke} strokeWidth="1.3" />
+        <line x1="10" y1="21" x2="26" y2="21" stroke={stroke} strokeWidth="1.3" />
+        <line x1="10" y1="25" x2="26" y2="25" stroke={stroke} strokeWidth="1.3" />
+        <line x1="10" y1="29" x2="26" y2="29" stroke={stroke} strokeWidth="1.3" />
+      </svg>
+    );
+  }
+  if (type === 'Fresh Air Unit') {
+    return (
+      <svg width={size} height={size} viewBox="0 0 36 36" fill="none">
+        <rect x="4" y="8" width="28" height="20" stroke={stroke} strokeWidth="1.8" fill="#ECFDF5" />
+        <path d="M7 15 H22 M19 12 L23 15 L19 18" stroke="#059669" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" />
+        <path d="M7 22 H22 M19 19 L23 22 L19 25" stroke="#0052A5" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" />
+        <line x1="26" y1="10" x2="26" y2="26" stroke={stroke} strokeWidth="1.3" strokeDasharray="2 2" />
+      </svg>
+    );
+  }
+  if (type === 'HRV') {
+    return (
+      <svg width={size} height={size} viewBox="0 0 36 36" fill="none">
+        <rect x="4" y="7" width="28" height="22" stroke={stroke} strokeWidth="1.7" fill="#F8FAFC" />
+        <polygon points="18,10 25,18 18,26 11,18" fill="#DBEAFE" stroke="#0052A5" strokeWidth="1.3" />
+        <path d="M6 12 L13 15 M23 21 L30 24" stroke="#D97706" strokeWidth="1.5" />
+        <path d="M6 24 L13 21 M23 15 L30 12" stroke="#059669" strokeWidth="1.5" />
+      </svg>
+    );
+  }
+  if (type === 'VSD') {
+    return (
+      <svg width={size} height={size} viewBox="0 0 36 36" fill="none">
+        <rect x="4" y="9" width="28" height="18" rx="1.5" stroke={stroke} strokeWidth="1.7" fill="#EFF6FF" />
+        <line x1="11" y1="9" x2="11" y2="27" stroke={stroke} strokeWidth="1.2" />
+        <line x1="25" y1="9" x2="25" y2="27" stroke={stroke} strokeWidth="1.2" />
+        <circle cx="18" cy="18" r="4.5" stroke="#0052A5" strokeWidth="1.5" fill="#FFFFFF" />
+      </svg>
+    );
+  }
+  if (type === 'VFM') {
+    return (
+      <svg width={size} height={size} viewBox="0 0 36 36" fill="none">
+        <rect x="6" y="7" width="24" height="22" rx="1.5" stroke={stroke} strokeWidth="1.7" fill="#FFFFFF" />
+        <rect x="9" y="10" width="18" height="5" fill="#DBEAFE" stroke={stroke} strokeWidth="1.1" />
+        <line x1="9" y1="20" x2="27" y2="20" stroke={stroke} strokeWidth="1.4" />
+        <line x1="9" y1="24" x2="27" y2="24" stroke={stroke} strokeWidth="1.4" />
       </svg>
     );
   }
@@ -100,14 +215,13 @@ export const CadEquipmentSymbol: React.FC<{
       </svg>
     );
   }
-  if (type === 'DFM') {
+  if (type === 'AHU') {
     return (
       <svg width={size} height={size} viewBox="0 0 36 36" fill="none">
-        <rect x="8" y="4" width="20" height="28" rx="1.5" stroke={stroke} strokeWidth="1.8" fill="#F8FAFC" />
-        <rect x="11" y="7" width="14" height="6" stroke={stroke} strokeWidth="1.3" fill="#DBEAFE" />
-        <line x1="11" y1="18" x2="25" y2="18" stroke={stroke} strokeWidth="1.3" />
-        <line x1="11" y1="22" x2="25" y2="22" stroke={stroke} strokeWidth="1.3" />
-        <line x1="11" y1="26" x2="25" y2="26" stroke={stroke} strokeWidth="1.3" />
+        <rect x="3" y="8" width="30" height="20" stroke={stroke} strokeWidth="1.8" fill="#F1F5F9" />
+        <rect x="6" y="11" width="6" height="14" fill="#DBEAFE" stroke={stroke} strokeWidth="1.1" />
+        <rect x="14" y="11" width="6" height="14" fill="#FFFFFF" stroke={stroke} strokeWidth="1.1" />
+        <circle cx="26" cy="18" r="4.5" stroke="#0052A5" strokeWidth="1.4" fill="#DBEAFE" />
       </svg>
     );
   }
@@ -122,38 +236,21 @@ export const CadEquipmentSymbol: React.FC<{
       </svg>
     );
   }
-  if (type === '4-Way Cassette' || type === 'Compact') {
+  if (type === 'Vertical') {
     return (
       <svg width={size} height={size} viewBox="0 0 36 36" fill="none">
-        <rect x="5" y="5" width="26" height="26" rx="2" stroke={stroke} strokeWidth="1.8" fill="#FFFFFF" />
-        <rect x="11" y="11" width="14" height="14" stroke={stroke} strokeWidth="1.3" fill="#EFF6FF" />
-        <path d="M18 6 V10 M18 26 V30 M6 18 H10 M26 18 H30" stroke={stroke} strokeWidth="1.5" />
+        <rect x="9" y="3" width="18" height="30" rx="1.5" stroke={stroke} strokeWidth="1.8" fill="#FFFFFF" />
+        <rect x="12" y="7" width="12" height="7" fill="#DBEAFE" stroke={stroke} strokeWidth="1.1" />
+        <line x1="12" y1="22" x2="24" y2="22" stroke={stroke} strokeWidth="1.3" />
+        <line x1="12" y1="26" x2="24" y2="26" stroke={stroke} strokeWidth="1.3" />
       </svg>
     );
   }
-  if (type === '2-Way Cassette' || type === '1-Way Cassette') {
-    return (
-      <svg width={size} height={size} viewBox="0 0 36 36" fill="none">
-        <rect x="4" y="10" width="28" height="16" rx="2" stroke={stroke} strokeWidth="1.8" fill="#FFFFFF" />
-        <line x1="8" y1="15" x2="28" y2="15" stroke={stroke} strokeWidth="1.4" />
-        {type === '2-Way Cassette' && <line x1="8" y1="21" x2="28" y2="21" stroke={stroke} strokeWidth="1.4" />}
-      </svg>
-    );
-  }
-  if (type === 'Ductable' || type === 'Concealed Ductable' || type === 'VSD' || type === 'AHU' || type === 'Fresh Air Unit' || type === 'HRV') {
-    return (
-      <svg width={size} height={size} viewBox="0 0 36 36" fill="none">
-        <rect x="4" y="9" width="28" height="18" stroke={stroke} strokeWidth="1.8" fill="#F8FAFC" />
-        <path d="M4 9 L14 27 M14 9 L4 27" stroke={stroke} strokeWidth="1.2" opacity="0.55" />
-        <circle cx="24" cy="18" r="5" stroke={stroke} strokeWidth="1.5" fill="#EFF6FF" />
-      </svg>
-    );
-  }
-  // High Wall, Floor/Ceiling, Vertical, VFM
+  // High Wall, Floor/Ceiling
   return (
     <svg width={size} height={size} viewBox="0 0 36 36" fill="none">
       <rect x="4" y="10" width="28" height="15" rx="2" stroke={stroke} strokeWidth="1.8" fill="#FFFFFF" />
-      <line x1="7" y1="20" x2="29" y2="20" stroke={stroke} strokeWidth="1.6" />
+      <line x1="7" y1="20" x2="29" y2="20" stroke="#0052A5" strokeWidth="1.6" />
       <circle cx="27" cy="14" r="1.5" fill={stroke} />
     </svg>
   );

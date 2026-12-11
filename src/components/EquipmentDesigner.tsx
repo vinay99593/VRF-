@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   AlignCenterHorizontal,
@@ -18,10 +18,12 @@ import {
   Layers,
   LayoutGrid,
   MapPin,
+  Maximize2,
   MousePointer,
   Plus,
   Printer,
   Redo2,
+  RotateCcw,
   RotateCw,
   Ruler,
   Sliders,
@@ -183,14 +185,20 @@ export const EquipmentDesigner: React.FC<EquipmentDesignerProps> = ({
   const [tool, setTool] = useState<ToolMode>({ kind: 'select' });
   const [activeFloor, setActiveFloor] = useState<string>('ALL');
   const [zoom, setZoom] = useState<number>(1);
-  const [pan, setPan] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
+  const [worldBounds, setWorldBounds] = useState<{
+    minX: number;
+    minY: number;
+    maxX: number;
+    maxY: number;
+  }>({ minX: 0, minY: 0, maxX: 2200, maxY: 1400 });
   const [panningStart, setPanningStart] = useState<{
     mx: number;
     my: number;
-    px: number;
-    py: number;
+    scrollLeft: number;
+    scrollTop: number;
   } | null>(null);
-  const [inspectorWidth, setInspectorWidth] = useState<number>(315);
+  const scrollAdjustRef = useRef<{ dx: number; dy: number }>({ dx: 0, dy: 0 });
+  const [inspectorWidth, setInspectorWidth] = useState<number>(305);
   const [resizingPanel, setResizingPanel] = useState<boolean>(false);
 
   // Multi-selection & clipboard
@@ -274,6 +282,7 @@ export const EquipmentDesigner: React.FC<EquipmentDesignerProps> = ({
 
   // Pending Pipe Connection Dialog (Piping Data: Actual Pipe Length, Elbows, Right/Left)
   const [pendingPipe, setPendingPipe] = useState<{
+    editingPipeId?: string;
     systemId: string;
     fromEquipmentId: string;
     toEquipmentId: string;
@@ -460,6 +469,70 @@ export const EquipmentDesigner: React.FC<EquipmentDesignerProps> = ({
   const selectedPipe =
     project.pipes.find((p) => p.pipeId === selectedPipeId) || null;
 
+  // 4-Directional Automatic Workspace Expansion without shifting or distorting existing items
+  useEffect(() => {
+    const EDGE_MARGIN = 220;
+    const EXPAND_STEP = 600;
+    let reqMinX = worldBounds.minX;
+    let reqMinY = worldBounds.minY;
+    let reqMaxX = worldBounds.maxX;
+    let reqMaxY = worldBounds.maxY;
+
+    const includeX = (x: number, w = 130) => {
+      while (x - EDGE_MARGIN < reqMinX) reqMinX -= EXPAND_STEP;
+      while (x + w + EDGE_MARGIN > reqMaxX) reqMaxX += EXPAND_STEP;
+    };
+    const includeY = (y: number, h = 60) => {
+      while (y - EDGE_MARGIN < reqMinY) reqMinY -= EXPAND_STEP;
+      while (y + h + EDGE_MARGIN > reqMaxY) reqMaxY += EXPAND_STEP;
+    };
+
+    for (const it of placedItems) {
+      const px = drawingMode === 'sld' ? it.sldX : it.floorX;
+      const py = drawingMode === 'sld' ? it.sldY : it.floorY;
+      includeX(px, 124);
+      includeY(py, 54);
+    }
+    for (const p of visiblePipes) {
+      for (const wp of p.waypoints || []) {
+        includeX(wp.x, 24);
+        includeY(wp.y, 24);
+      }
+    }
+    for (const ann of visibleAnnotations) {
+      includeX(ann.x, 120);
+      includeY(ann.y, 30);
+      if (ann.x2 !== undefined) includeX(ann.x2, 40);
+      if (ann.y2 !== undefined) includeY(ann.y2, 40);
+    }
+    if (dropPreview) {
+      includeX(dropPreview.x, 124);
+      includeY(dropPreview.y, 54);
+    }
+
+    if (
+      reqMinX !== worldBounds.minX ||
+      reqMinY !== worldBounds.minY ||
+      reqMaxX !== worldBounds.maxX ||
+      reqMaxY !== worldBounds.maxY
+    ) {
+      scrollAdjustRef.current.dx += (worldBounds.minX - reqMinX) * zoom;
+      scrollAdjustRef.current.dy += (worldBounds.minY - reqMinY) * zoom;
+      setWorldBounds({ minX: reqMinX, minY: reqMinY, maxX: reqMaxX, maxY: reqMaxY });
+    }
+  }, [placedItems, visiblePipes, visibleAnnotations, dropPreview, drawingMode, worldBounds, zoom]);
+
+  useLayoutEffect(() => {
+    const vp = canvasViewportRef.current;
+    if (!vp) return;
+    const { dx, dy } = scrollAdjustRef.current;
+    if (dx !== 0 || dy !== 0) {
+      vp.scrollLeft += dx;
+      vp.scrollTop += dy;
+      scrollAdjustRef.current = { dx: 0, dy: 0 };
+    }
+  }, [worldBounds]);
+
   const snapCoord = (val: number) => {
     if (!project.drawingSettings.snapToGrid) return Math.round(val);
     const g = project.drawingSettings.gridSizePx || 20;
@@ -467,13 +540,67 @@ export const EquipmentDesigner: React.FC<EquipmentDesignerProps> = ({
   };
 
   const toCanvasCoords = (clientX: number, clientY: number, applySnap = true) => {
-    const rect = canvasViewportRef.current?.getBoundingClientRect();
-    if (!rect) return { x: 100, y: 100 };
-    const rawX = Math.max(10, (clientX - rect.left - pan.x) / zoom);
-    const rawY = Math.max(10, (clientY - rect.top - pan.y) / zoom);
+    const vp = canvasViewportRef.current;
+    if (!vp) return { x: 100, y: 100 };
+    const rect = vp.getBoundingClientRect();
+    const rawX = (clientX - rect.left + vp.scrollLeft) / zoom + worldBounds.minX;
+    const rawY = (clientY - rect.top + vp.scrollTop) / zoom + worldBounds.minY;
     return applySnap
       ? { x: snapCoord(rawX), y: snapCoord(rawY) }
       : { x: Math.round(rawX), y: Math.round(rawY) };
+  };
+
+  const handleZoomToFit = () => {
+    const vp = canvasViewportRef.current;
+    if (!vp) return;
+    if (placedItems.length === 0 && visibleAnnotations.length === 0) {
+      setZoom(1);
+      vp.scrollTo({ left: Math.max(0, -worldBounds.minX), top: Math.max(0, -worldBounds.minY), behavior: 'smooth' });
+      return;
+    }
+    let minX = Infinity;
+    let minY = Infinity;
+    let maxX = -Infinity;
+    let maxY = -Infinity;
+    for (const it of placedItems) {
+      const px = drawingMode === 'sld' ? it.sldX : it.floorX;
+      const py = drawingMode === 'sld' ? it.sldY : it.floorY;
+      minX = Math.min(minX, px);
+      minY = Math.min(minY, py);
+      maxX = Math.max(maxX, px + 130);
+      maxY = Math.max(maxY, py + 60);
+    }
+    for (const ann of visibleAnnotations) {
+      minX = Math.min(minX, ann.x);
+      minY = Math.min(minY, ann.y);
+      maxX = Math.max(maxX, (ann.x2 ?? ann.x) + 100);
+      maxY = Math.max(maxY, (ann.y2 ?? ann.y) + 28);
+    }
+    const pad = 80;
+    const contentW = Math.max(240, maxX - minX + pad * 2);
+    const contentH = Math.max(180, maxY - minY + pad * 2);
+    const fitZoom = Math.max(
+      0.25,
+      Math.min(1.6, Number(Math.min((vp.clientWidth - 24) / contentW, (vp.clientHeight - 24) / contentH).toFixed(2)))
+    );
+    setZoom(fitZoom);
+    requestAnimationFrame(() => {
+      const boxCenterX = (minX + maxX) / 2;
+      const boxCenterY = (minY + maxY) / 2;
+      const targetLeft = (boxCenterX - worldBounds.minX) * fitZoom - vp.clientWidth / 2;
+      const targetTop = (boxCenterY - worldBounds.minY) * fitZoom - vp.clientHeight / 2;
+      vp.scrollTo({ left: Math.max(0, targetLeft), top: Math.max(0, targetTop), behavior: 'smooth' });
+    });
+  };
+
+  const handleResetView = () => {
+    setZoom(1);
+    const vp = canvasViewportRef.current;
+    if (vp) {
+      requestAnimationFrame(() => {
+        vp.scrollTo({ left: Math.max(0, -worldBounds.minX), top: Math.max(0, -worldBounds.minY), behavior: 'smooth' });
+      });
+    }
   };
 
   const openPlacementDialog = (
@@ -509,8 +636,8 @@ export const EquipmentDesigner: React.FC<EquipmentDesignerProps> = ({
       modelNumber: modelNum,
       typeName: matched?.type || payload.typeName,
       label: payload.label,
-      x: Math.max(20, x),
-      y: Math.max(20, y),
+      x,
+      y,
       view,
       capacityTr: capTr,
       capacityKw: capKw,
@@ -718,11 +845,9 @@ export const EquipmentDesigner: React.FC<EquipmentDesignerProps> = ({
     const coords = toCanvasCoords(e.clientX, e.clientY, false);
     setCursorPos(coords);
 
-    if (panningStart) {
-      setPan({
-        x: panningStart.px + (e.clientX - panningStart.mx),
-        y: panningStart.py + (e.clientY - panningStart.my),
-      });
+    if (panningStart && canvasViewportRef.current) {
+      canvasViewportRef.current.scrollLeft = panningStart.scrollLeft - (e.clientX - panningStart.mx);
+      canvasViewportRef.current.scrollTop = panningStart.scrollTop - (e.clientY - panningStart.my);
       return;
     }
 
@@ -739,15 +864,15 @@ export const EquipmentDesigner: React.FC<EquipmentDesignerProps> = ({
         onUpdatePosition(
           dragState.origins[0].recordId,
           drawingMode,
-          Math.max(10, snapCoord(dragState.origins[0].x + dx)),
-          Math.max(10, snapCoord(dragState.origins[0].y + dy))
+          snapCoord(dragState.origins[0].x + dx),
+          snapCoord(dragState.origins[0].y + dy)
         );
       } else {
         onBatchUpdatePositions(
           dragState.origins.map((o) => ({
             recordId: o.recordId,
-            x: Math.max(10, snapCoord(o.x + dx)),
-            y: Math.max(10, snapCoord(o.y + dy)),
+            x: snapCoord(o.x + dx),
+            y: snapCoord(o.y + dy),
           })),
           drawingMode
         );
@@ -1366,7 +1491,7 @@ export const EquipmentDesigner: React.FC<EquipmentDesignerProps> = ({
 
             <button
               type="button"
-              onClick={() => setZoom((z) => Math.max(0.4, Number((z - 0.15).toFixed(2))))}
+              onClick={() => setZoom((z) => Math.max(0.25, Number((z - 0.15).toFixed(2))))}
               className="px-1.5 py-1 rounded bg-white/10 hover:bg-white/20"
               title="Zoom Out"
             >
@@ -1374,13 +1499,11 @@ export const EquipmentDesigner: React.FC<EquipmentDesignerProps> = ({
             </button>
             <button
               type="button"
-              onClick={() => {
-                setZoom(1);
-                setPan({ x: 0, y: 0 });
-              }}
-              className="px-2 py-1 rounded bg-white/10 hover:bg-white/20 font-mono text-[11px] tabular-nums"
-              title="Reset Zoom & Pan"
+              onClick={handleResetView}
+              className="px-2 py-1 rounded bg-white/10 hover:bg-white/20 font-mono text-[11px] tabular-nums inline-flex items-center gap-1"
+              title="Reset View (100% Zoom)"
             >
+              <RotateCcw className="w-3 h-3" />
               {Math.round(zoom * 100)}%
             </button>
             <button
@@ -1390,6 +1513,15 @@ export const EquipmentDesigner: React.FC<EquipmentDesignerProps> = ({
               title="Zoom In"
             >
               <ZoomIn className="w-3.5 h-3.5" />
+            </button>
+            <button
+              type="button"
+              onClick={handleZoomToFit}
+              className="px-2 py-1 rounded bg-white/10 hover:bg-white/20 inline-flex items-center gap-1 text-[11px]"
+              title="Zoom to Fit / Fit All Drawing"
+            >
+              <Maximize2 className="w-3 h-3" />
+              Fit All
             </button>
 
             <button
@@ -1640,11 +1772,11 @@ export const EquipmentDesigner: React.FC<EquipmentDesignerProps> = ({
         </div>
       )}
 
-      {/* Main Split: Collapsible Left Project Panel + White CAD Workspace + Resizable Properties Inspector */}
-      <div className="flex flex-col lg:flex-row gap-0 items-stretch bg-white border border-slate-200 rounded-lg overflow-hidden">
+      {/* Main Split: Collapsible Left Project Panel + Expandable White CAD Workspace + Resizable Properties Inspector */}
+      <div className="flex flex-col lg:flex-row gap-0 items-stretch bg-[#ECEEF2] border border-[#94A3B8] rounded-[2px] overflow-hidden">
         {/* Left-Side Project Panel (Collapsible) */}
         {showLeftPanel ? (
-          <aside className="hidden lg:flex w-64 shrink-0 border-r border-slate-200 bg-slate-50/70 flex-col max-h-[650px]">
+          <aside className="hidden lg:flex w-60 shrink-0 border-r border-[#94A3B8] bg-[#ECEEF2] flex-col max-h-[calc(100vh-205px)] min-h-[580px]">
             <div className="px-3 py-2 bg-[#0B2C52] text-white flex items-center justify-between text-xs">
               <span className="font-semibold">Project Panel</span>
               <button
@@ -1926,152 +2058,177 @@ export const EquipmentDesigner: React.FC<EquipmentDesignerProps> = ({
             </div>
           </div>
 
-          {/* White CAD Canvas */}
-          <div
-            ref={canvasViewportRef}
-            className={`relative h-[560px] w-full overflow-hidden select-none bg-white ${
-              tool.kind === 'pan'
-                ? 'cursor-grab active:cursor-grabbing'
-                : tool.kind !== 'select'
-                ? 'cursor-crosshair'
-                : 'cursor-default'
-            }`}
-            style={{
-              backgroundImage: project.drawingSettings.gridEnabled
-                ? `radial-gradient(#cbd5e1 1px, transparent 1px)`
-                : undefined,
-              backgroundSize: `${(project.drawingSettings.gridSizePx || 20) * zoom}px ${
-                (project.drawingSettings.gridSizePx || 20) * zoom
-              }px`,
-              backgroundPosition: `${pan.x}px ${pan.y}px`,
-            }}
-            onMouseDown={(e) => {
-              if (tool.kind === 'pan' || e.button === 1) {
-                setPanningStart({ mx: e.clientX, my: e.clientY, px: pan.x, py: pan.y });
-              } else if (tool.kind === 'select') {
-                const c = toCanvasCoords(e.clientX, e.clientY, false);
-                setMarquee({ x1: c.x, y1: c.y, x2: c.x, y2: c.y });
-              }
-            }}
-            onMouseMove={handleViewportMouseMove}
-            onMouseUp={handleViewportMouseUp}
-            onClick={handleCanvasClick}
-            onDragOver={(e) => {
-              e.preventDefault();
-              e.dataTransfer.dropEffect = 'copy';
-              const { x, y } = toCanvasCoords(e.clientX, e.clientY, true);
-              const payload = draggingPaletteToolRef.current;
-              if (payload) {
-                setDropPreview({
-                  x: Math.max(20, x - 62),
-                  y: Math.max(20, y - 26),
-                  ...payload,
-                });
-              } else if (tool.kind === 'place_equipment') {
-                setDropPreview({
-                  x: Math.max(20, x - 62),
-                  y: Math.max(20, y - 26),
-                  category: tool.category,
-                  modelNumber: tool.modelNumber,
-                  typeName: tool.typeName,
-                  label: tool.label,
-                });
-              }
-            }}
-            onDragLeave={() => setDropPreview(null)}
-            onDrop={(e) => {
-              e.preventDefault();
-              setDropPreview(null);
-              const { x, y } = toCanvasCoords(e.clientX, e.clientY, true);
-              let payload = draggingPaletteToolRef.current;
-              const raw = e.dataTransfer.getData('application/vrf-tool');
-              if (raw) {
-                try {
-                  payload = JSON.parse(raw);
-                } catch {
-                  // Use ref fallback
-                }
-              }
-              if (payload) {
-                openPlacementDialog(
-                  payload,
-                  Math.max(20, x - 62),
-                  Math.max(20, y - 26),
-                  drawingMode
-                );
-              }
-              draggingPaletteToolRef.current = null;
-            }}
-          >
+          {/* Scrollable 4-Directional Auto-Expanding White CAD Workspace */}
+          <div className="relative flex-1 min-h-0 flex flex-col">
             <div
-              className="absolute top-0 left-0 origin-top-left"
-              style={{
-                width: 1400,
-                height: 750,
-                transform: `translate(${pan.x}px, ${pan.y}px) scale(${zoom})`,
+              ref={canvasViewportRef}
+              className={`relative h-[calc(100vh-265px)] min-h-[520px] w-full overflow-auto select-none bg-white ${
+                tool.kind === 'pan'
+                  ? 'cursor-grab active:cursor-grabbing'
+                  : tool.kind !== 'select'
+                  ? 'cursor-crosshair'
+                  : 'cursor-default'
+              }`}
+              onMouseDown={(e) => {
+                if (tool.kind === 'pan' || e.button === 1) {
+                  e.preventDefault();
+                  const vp = canvasViewportRef.current;
+                  setPanningStart({
+                    mx: e.clientX,
+                    my: e.clientY,
+                    scrollLeft: vp?.scrollLeft || 0,
+                    scrollTop: vp?.scrollTop || 0,
+                  });
+                } else if (tool.kind === 'select') {
+                  const c = toCanvasCoords(e.clientX, e.clientY, false);
+                  setMarquee({ x1: c.x, y1: c.y, x2: c.x, y2: c.y });
+                }
+              }}
+              onMouseMove={handleViewportMouseMove}
+              onMouseUp={handleViewportMouseUp}
+              onClick={handleCanvasClick}
+              onDragOver={(e) => {
+                e.preventDefault();
+                e.dataTransfer.dropEffect = 'copy';
+                const { x, y } = toCanvasCoords(e.clientX, e.clientY, true);
+                const payload = draggingPaletteToolRef.current;
+                if (payload) {
+                  setDropPreview({
+                    x: x - 62,
+                    y: y - 26,
+                    ...payload,
+                  });
+                } else if (tool.kind === 'place_equipment') {
+                  setDropPreview({
+                    x: x - 62,
+                    y: y - 26,
+                    category: tool.category,
+                    modelNumber: tool.modelNumber,
+                    typeName: tool.typeName,
+                    label: tool.label,
+                  });
+                }
+              }}
+              onDragLeave={() => setDropPreview(null)}
+              onDrop={(e) => {
+                e.preventDefault();
+                setDropPreview(null);
+                const { x, y } = toCanvasCoords(e.clientX, e.clientY, true);
+                let payload = draggingPaletteToolRef.current;
+                const raw = e.dataTransfer.getData('application/vrf-tool');
+                if (raw) {
+                  try {
+                    payload = JSON.parse(raw);
+                  } catch {
+                    // Use ref fallback
+                  }
+                }
+                if (payload) {
+                  openPlacementDialog(payload, x - 62, y - 26, drawingMode);
+                }
+                draggingPaletteToolRef.current = null;
               }}
             >
-              {/* Marquee Selection Box */}
-              {marquee && (
-                <div
-                  className="absolute border border-[#0052A5] bg-sky-400/15 pointer-events-none z-30"
-                  style={{
-                    left: Math.min(marquee.x1, marquee.x2),
-                    top: Math.min(marquee.y1, marquee.y2),
-                    width: Math.abs(marquee.x2 - marquee.x1),
-                    height: Math.abs(marquee.y2 - marquee.y1),
-                  }}
-                />
-              )}
-
-              {/* Live Drop / Click-Placement Ghost Preview */}
-              {(dropPreview || (tool.kind === 'place_equipment' && cursorPos.x > 0 && !dragState)) && (() => {
-                const ghost = dropPreview || (tool.kind === 'place_equipment' ? {
-                  x: Math.max(20, snapCoord(cursorPos.x) - 62),
-                  y: Math.max(20, snapCoord(cursorPos.y) - 26),
-                  category: tool.category,
-                  modelNumber: tool.modelNumber,
-                  typeName: tool.typeName,
-                } : null);
-                if (!ghost) return null;
+              {(() => {
+                const worldW = worldBounds.maxX - worldBounds.minX;
+                const worldH = worldBounds.maxY - worldBounds.minY;
+                const gridSize = project.drawingSettings.gridSizePx || 20;
                 return (
                   <div
-                    className="absolute top-0 left-0 w-[124px] rounded border-2 border-dashed border-[#0052A5] bg-sky-50/80 px-2 py-1.5 pointer-events-none z-30 opacity-85"
-                    style={{ transform: `translate(${ghost.x}px, ${ghost.y}px)` }}
+                    style={{
+                      width: worldW * zoom,
+                      height: worldH * zoom,
+                      position: 'relative',
+                    }}
                   >
-                    <div className="flex items-center gap-1.5">
-                      <ProductThumb
-                        type={ghost.typeName}
-                        category={ghost.category}
-                        imageDataUrl={catalogByModel.get(ghost.modelNumber)?.imageDataUrl}
-                        size={22}
-                      />
-                      <div className="min-w-0 flex-1">
-                        <div className="font-mono text-[10px] font-bold text-[#0052A5] truncate">
-                          {ghost.modelNumber}
-                        </div>
-                        <div className="text-[9.5px] text-slate-600 truncate">{ghost.typeName}</div>
+                    <div
+                      className="absolute top-0 left-0 origin-top-left bg-white"
+                      style={{
+                        width: worldW,
+                        height: worldH,
+                        transform: `scale(${zoom})`,
+                        backgroundImage: project.drawingSettings.gridEnabled
+                          ? `radial-gradient(#cbd5e1 1px, transparent 1px)`
+                          : undefined,
+                        backgroundSize: `${gridSize}px ${gridSize}px`,
+                        backgroundPosition: `${-worldBounds.minX}px ${-worldBounds.minY}px`,
+                      }}
+                    >
+                      {/* Origin Wrapper translating negative/positive world coords into CAD world space */}
+                      <div
+                        className="absolute top-0 left-0"
+                        style={{
+                          transform: `translate(${-worldBounds.minX}px, ${-worldBounds.minY}px)`,
+                        }}
+                      >
+                        {/* Marquee Selection Box */}
+                        {marquee && (
+                          <div
+                            className="absolute border border-[#0052A5] bg-sky-400/15 pointer-events-none z-30"
+                            style={{
+                              left: Math.min(marquee.x1, marquee.x2),
+                              top: Math.min(marquee.y1, marquee.y2),
+                              width: Math.abs(marquee.x2 - marquee.x1),
+                              height: Math.abs(marquee.y2 - marquee.y1),
+                            }}
+                          />
+                        )}
+
+                        {/* Live Drop / Click-Placement Ghost Preview */}
+                        {(dropPreview || (tool.kind === 'place_equipment' && !dragState && (cursorPos.x !== 0 || cursorPos.y !== 0))) && (() => {
+                          const ghost = dropPreview || (tool.kind === 'place_equipment' ? {
+                            x: snapCoord(cursorPos.x) - 62,
+                            y: snapCoord(cursorPos.y) - 26,
+                            category: tool.category,
+                            modelNumber: tool.modelNumber,
+                            typeName: tool.typeName,
+                          } : null);
+                          if (!ghost) return null;
+                          return (
+                            <div
+                              className="absolute top-0 left-0 w-[124px] rounded border-2 border-dashed border-[#0052A5] bg-sky-50/80 px-2 py-1.5 pointer-events-none z-30 opacity-85"
+                              style={{ transform: `translate(${ghost.x}px, ${ghost.y}px)` }}
+                            >
+                              <div className="flex items-center gap-1.5">
+                                <ProductThumb
+                                  type={ghost.typeName}
+                                  category={ghost.category}
+                                  imageDataUrl={catalogByModel.get(ghost.modelNumber)?.imageDataUrl}
+                                  size={22}
+                                />
+                                <div className="min-w-0 flex-1">
+                                  <div className="font-mono text-[10px] font-bold text-[#0052A5] truncate">
+                                    {ghost.modelNumber}
+                                  </div>
+                                  <div className="text-[9.5px] text-slate-600 truncate">{ghost.typeName}</div>
+                                </div>
+                              </div>
+                            </div>
+                          );
+                        })()}
                       </div>
-                    </div>
-                  </div>
-                );
-              })()}
 
-              {/* Architectural Zones on Floor Layout */}
-              {drawingMode === 'floor' && (
-                <svg className="absolute inset-0 w-full h-full pointer-events-none">
-                  <rect x={40} y={35} width={280} height={120} fill="rgba(241,245,249,0.5)" stroke="#94a3b8" strokeDasharray="5 4" rx={4} />
-                  <text x={52} y={55} fontSize="11" fill="#475569" fontWeight="600">TERRACE — ODU DECK</text>
-                  <rect x={40} y={180} width={760} height={140} fill="rgba(248,250,252,0.7)" stroke="#cbd5e1" rx={4} />
-                  <text x={52} y={200} fontSize="11" fill="#475569" fontWeight="600">NORTH WING — OFFICES / LOBBY / LABS</text>
-                  <rect x={40} y={340} width={760} height={160} fill="rgba(248,250,252,0.7)" stroke="#cbd5e1" rx={4} />
-                  <text x={52} y={360} fontSize="11" fill="#475569" fontWeight="600">SOUTH WING — CABINS / MEETING ROOMS</text>
-                </svg>
-              )}
+                      {/* Architectural Zones on Floor Layout */}
+                      {drawingMode === 'floor' && (
+                        <svg
+                          viewBox={`${worldBounds.minX} ${worldBounds.minY} ${worldW} ${worldH}`}
+                          className="absolute inset-0 w-full h-full pointer-events-none"
+                        >
+                          <rect x={40} y={35} width={280} height={120} fill="rgba(241,245,249,0.5)" stroke="#94a3b8" strokeDasharray="5 4" rx={4} />
+                          <text x={52} y={55} fontSize="11" fill="#475569" fontWeight="600">TERRACE — ODU DECK</text>
+                          <rect x={40} y={180} width={760} height={140} fill="rgba(248,250,252,0.7)" stroke="#cbd5e1" rx={4} />
+                          <text x={52} y={200} fontSize="11" fill="#475569" fontWeight="600">NORTH WING — OFFICES / LOBBY / LABS</text>
+                          <rect x={40} y={340} width={760} height={160} fill="rgba(248,250,252,0.7)" stroke="#cbd5e1" rx={4} />
+                          <text x={52} y={360} fontSize="11" fill="#475569" fontWeight="600">SOUTH WING — CABINS / MEETING ROOMS</text>
+                        </svg>
+                      )}
 
-              {/* Drawn Refrigerant Pipes SVG Layer (pointer-events-none container; pointer-events-auto on pipes) */}
-              {drawingMode === 'sld' && (
-                <svg className="absolute inset-0 w-full h-full pointer-events-none">
+                      {/* Drawn Refrigerant Pipes SVG Layer (pointer-events-none container; pointer-events-auto on pipes) */}
+                      {drawingMode === 'sld' && (
+                        <svg
+                          viewBox={`${worldBounds.minX} ${worldBounds.minY} ${worldW} ${worldH}`}
+                          className="absolute inset-0 w-full h-full pointer-events-none"
+                        >
                   {visiblePipes.map((pipe) => {
                     const fromNode = placedItems.find(
                       (i) => i.equipmentId === pipe.fromEquipmentId && i.systemId === pipe.systemId
@@ -2121,6 +2278,21 @@ export const EquipmentDesigner: React.FC<EquipmentDesignerProps> = ({
                           setSelectedPipeId(pipe.pipeId);
                           onSelectHighlight(null);
                           setSelectedRecordIds([]);
+                          setPendingPipe({
+                            editingPipeId: pipe.pipeId,
+                            systemId: pipe.systemId,
+                            fromEquipmentId: pipe.fromEquipmentId,
+                            toEquipmentId: pipe.toEquipmentId,
+                            pipeType: pipe.pipeType,
+                            diameterMm: pipe.diameterMm,
+                            gasDiameterMm: pipe.gasDiameterMm,
+                            lengthM: String(pipe.lengthM),
+                            lengthSource: pipe.lengthSource,
+                            elevationM: String(pipe.elevationM),
+                            elbowCount: String(pipe.elbowCount ?? 0),
+                            branchDirection: pipe.branchDirection || 'Right',
+                            waypoints: pipe.waypoints || [],
+                          });
                         }}
                       >
                         <path d={d} fill="none" stroke="transparent" strokeWidth={14} />
@@ -2208,7 +2380,10 @@ export const EquipmentDesigner: React.FC<EquipmentDesignerProps> = ({
               )}
 
               {/* Annotations & Dimensions Layer */}
-              <svg className="absolute inset-0 w-full h-full pointer-events-none">
+              <svg
+                viewBox={`${worldBounds.minX} ${worldBounds.minY} ${worldW} ${worldH}`}
+                className="absolute inset-0 w-full h-full pointer-events-none"
+              >
                 {visibleAnnotations.map((ann) => {
                   if (ann.kind === 'dimension' && ann.x2 !== undefined && ann.y2 !== undefined) {
                     const mx = (ann.x + ann.x2) / 2;
@@ -2259,6 +2434,12 @@ export const EquipmentDesigner: React.FC<EquipmentDesignerProps> = ({
               </svg>
 
               {/* Placed Equipment CAD Symbols */}
+              <div
+                className="absolute top-0 left-0"
+                style={{
+                  transform: `translate(${-worldBounds.minX}px, ${-worldBounds.minY}px)`,
+                }}
+              >
               {placedItems.map((item) => {
                 const posX = drawingMode === 'sld' ? item.sldX : item.floorX;
                 const posY = drawingMode === 'sld' ? item.sldY : item.floorY;
@@ -2430,22 +2611,30 @@ export const EquipmentDesigner: React.FC<EquipmentDesignerProps> = ({
               })}
 
               {placedItems.length === 0 && (
-                <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
-                  <div className="bg-white/95 border border-slate-200 rounded-lg px-6 py-5 text-center max-w-md shadow-sm">
-                    <div className="text-sm font-semibold text-slate-900">
-                      Blank Manual CAD Workspace
+                <div
+                  className="absolute flex items-center justify-center pointer-events-none"
+                  style={{ left: 320, top: 200, width: 460 }}
+                >
+                  <div className="bg-white/95 border border-[#94A3B8] rounded-[3px] px-6 py-5 text-center max-w-md shadow-sm">
+                    <div className="text-sm font-semibold text-[#001B6B]">
+                      Expandable Manual CAD Workspace
                     </div>
-                    <p className="text-xs text-slate-500 mt-1.5 leading-relaxed">
-                      <strong>Drag any product</strong> (Change ODU, Refnet, High Wall, 4-Way Cassette, Ductable, etc.) onto this white canvas — you will be prompted for <strong>TR, Location &amp; Meters</strong> before placing. Use the <strong>Line</strong> tool to connect refrigerant pipes.
+                    <p className="text-xs text-slate-600 mt-1.5 leading-relaxed">
+                      <strong>Drag or click any product</strong> above onto this white canvas — you will be prompted for <strong>TR, Location &amp; Meters</strong> before placing. The workspace expands automatically in all 4 directions as your drawing grows.
                     </p>
                   </div>
                 </div>
               )}
+              </div>
+                    </div>
+                  </div>
+                );
+              })()}
             </div>
 
-            {/* Bottom-Left Dark Blue System Summary Box (Matching Screenshot 8) */}
+            {/* Pinned Bottom-Left Dark Blue System Summary Box (Matching Screenshot 8) */}
             {activeSystem && activeSysSummary && (
-              <div className="absolute bottom-3 left-3 z-20 bg-[#001B6B] text-white border border-white/40 shadow-md px-3 py-2 text-[11px] leading-snug min-w-[230px]">
+              <div className="pointer-events-auto absolute bottom-3 left-3 z-20 bg-[#001B6B] text-white border border-white/50 shadow-md px-3 py-2 text-[11px] leading-snug min-w-[230px]">
                 <div className="flex items-center justify-between gap-3 border-b border-white/25 pb-1 mb-1">
                   <span className="font-bold">
                     System {activeSystem.systemNumber} ({activeSystem.systemMode})
@@ -2509,10 +2698,13 @@ export const EquipmentDesigner: React.FC<EquipmentDesignerProps> = ({
           )}
 
           {/* CAD Status Bar */}
-          <div className="px-3.5 py-1.5 bg-[#0B2C52] text-slate-100 text-[11px] font-mono flex flex-wrap items-center justify-between gap-3 tabular-nums">
+          <div className="px-3.5 py-1.5 bg-[#001B6B] text-slate-100 text-[11px] font-mono flex flex-wrap items-center justify-between gap-3 tabular-nums">
             <div className="flex flex-wrap items-center gap-4">
               <span>
                 XY: {cursorPos.x}, {cursorPos.y}
+              </span>
+              <span>
+                CANVAS: {worldBounds.maxX - worldBounds.minX}×{worldBounds.maxY - worldBounds.minY}
               </span>
               <span>
                 TOOL: {tool.kind === 'select' ? 'SELECT' : tool.kind.toUpperCase()}
@@ -2526,7 +2718,7 @@ export const EquipmentDesigner: React.FC<EquipmentDesignerProps> = ({
               {selectedRecordIds.length > 0
                 ? `${selectedRecordIds.length} SELECTED`
                 : selectedPipe
-                ? `PIPE ${selectedPipe.pipeId}`
+                ? `PIPE ${selectedPipe.pipeId} (Click to Edit)`
                 : 'READY'}
             </div>
           </div>
@@ -2535,13 +2727,13 @@ export const EquipmentDesigner: React.FC<EquipmentDesignerProps> = ({
         {/* Resizable Splitter Handle */}
         <div
           onMouseDown={() => setResizingPanel(true)}
-          className="hidden lg:block w-1.5 bg-slate-100 hover:bg-[#0052A5] cursor-col-resize transition-colors border-l border-r border-slate-200"
+          className="hidden lg:block w-1.5 bg-[#DDE2E9] hover:bg-[#0052A5] cursor-col-resize transition-colors border-l border-r border-[#94A3B8]"
           title="Drag to resize properties panel"
         />
 
         {/* Right Resizable Properties Inspector */}
         <aside
-          className="w-full lg:w-[var(--inspector-w)] shrink-0 p-4 bg-white overflow-y-auto max-h-[650px]"
+          className="w-full lg:w-[var(--inspector-w)] shrink-0 p-3.5 bg-[#ECEEF2] overflow-y-auto max-h-[calc(100vh-205px)] min-h-[580px]"
           ref={(el) => {
             if (el) el.style.setProperty('--inspector-w', `${inspectorWidth}px`);
           }}
@@ -3144,11 +3336,11 @@ export const EquipmentDesigner: React.FC<EquipmentDesignerProps> = ({
           <div className="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4">
             <form
               onSubmit={handleConfirmPlacement}
-              className="bg-white border border-slate-300 rounded-lg shadow-xl w-full max-w-md overflow-hidden text-xs"
+              className="bg-[#ECEEF2] border border-[#64748B] rounded-[3px] shadow-2xl w-full max-w-md overflow-hidden text-xs"
             >
-              <div className="px-4 py-2.5 bg-[#001B6B] text-white flex items-center justify-between">
+              <div className="px-3.5 py-2 bg-[#001B6B] text-white flex items-center justify-between border-b border-[#00124A]">
                 <div className="flex items-center gap-2">
-                  <div className="bg-white rounded-sm p-0.5">
+                  <div className="bg-white rounded-[2px] p-0.5">
                     <ProductThumb
                       type={pendingPlacement.typeName}
                       category={pendingPlacement.category}
@@ -3156,7 +3348,7 @@ export const EquipmentDesigner: React.FC<EquipmentDesignerProps> = ({
                       size={20}
                     />
                   </div>
-                  <span className="font-semibold text-sm">
+                  <span className="font-semibold text-[13px]">
                     Place {pendingPlacement.typeName} — TR, Location &amp; Meters
                   </span>
                 </div>
@@ -3375,32 +3567,47 @@ export const EquipmentDesigner: React.FC<EquipmentDesignerProps> = ({
               const parsedLen = Math.max(0.5, Number(pendingPipe.lengthM) || 12.0);
               const parsedElev = Number(pendingPipe.elevationM) || 0;
               const parsedElbows = Math.max(0, Math.round(Number(pendingPipe.elbowCount) || 0));
-              const newPipeId = `PIPE-${String(project.pipes.length + 1).padStart(3, '0')}`;
-              onAddPipe({
-                pipeId: newPipeId,
-                systemId: pendingPipe.systemId,
-                pipeType: pendingPipe.pipeType,
-                fromEquipmentId: pendingPipe.fromEquipmentId,
-                toEquipmentId: pendingPipe.toEquipmentId,
-                diameterMm: pendingPipe.diameterMm,
-                gasDiameterMm: pendingPipe.gasDiameterMm,
-                lengthM: parsedLen,
-                lengthSource: 'manual',
-                elevationM: parsedElev,
-                elbowCount: parsedElbows,
-                branchDirection: pendingPipe.branchDirection,
-                insulationSpec: '19mm Nitrile Rubber',
-                waypoints: pendingPipe.waypoints,
-              });
-              setSelectedPipeId(newPipeId);
+
+              if (pendingPipe.editingPipeId) {
+                onUpdatePipe(pendingPipe.editingPipeId, {
+                  pipeType: pendingPipe.pipeType,
+                  diameterMm: pendingPipe.diameterMm,
+                  gasDiameterMm: pendingPipe.gasDiameterMm,
+                  lengthM: parsedLen,
+                  lengthSource: 'manual',
+                  elevationM: parsedElev,
+                  elbowCount: parsedElbows,
+                  branchDirection: pendingPipe.branchDirection,
+                });
+                setSelectedPipeId(pendingPipe.editingPipeId);
+              } else {
+                const newPipeId = `PIPE-${String(project.pipes.length + 1).padStart(3, '0')}`;
+                onAddPipe({
+                  pipeId: newPipeId,
+                  systemId: pendingPipe.systemId,
+                  pipeType: pendingPipe.pipeType,
+                  fromEquipmentId: pendingPipe.fromEquipmentId,
+                  toEquipmentId: pendingPipe.toEquipmentId,
+                  diameterMm: pendingPipe.diameterMm,
+                  gasDiameterMm: pendingPipe.gasDiameterMm,
+                  lengthM: parsedLen,
+                  lengthSource: 'manual',
+                  elevationM: parsedElev,
+                  elbowCount: parsedElbows,
+                  branchDirection: pendingPipe.branchDirection,
+                  insulationSpec: '19mm Nitrile Rubber',
+                  waypoints: pendingPipe.waypoints,
+                });
+                setSelectedPipeId(newPipeId);
+              }
               onSelectHighlight(null);
               setSelectedRecordIds([]);
               setPendingPipe(null);
             }}
-            className="bg-white border border-slate-300 rounded-lg shadow-xl w-full max-w-sm overflow-hidden text-xs"
+            className="bg-[#ECEEF2] border border-[#64748B] rounded-[3px] shadow-2xl w-full max-w-sm overflow-hidden text-xs"
           >
-            <div className="px-4 py-2.5 bg-[#001B6B] text-white flex items-center justify-between">
-              <span className="font-semibold text-sm">
+            <div className="px-3.5 py-2 bg-[#001B6B] text-white flex items-center justify-between border-b border-[#00124A]">
+              <span className="font-semibold text-[13px]">
                 Piping Data ({pendingPipe.fromEquipmentId} → {pendingPipe.toEquipmentId})
               </span>
               <button
@@ -3412,121 +3619,123 @@ export const EquipmentDesigner: React.FC<EquipmentDesignerProps> = ({
               </button>
             </div>
 
-            <div className="p-4 space-y-3">
-              <div>
-                <label className="block font-semibold text-slate-700 mb-1">
-                  Pipe Type
-                </label>
-                <select
-                  value={pendingPipe.pipeType}
-                  onChange={(e) =>
-                    setPendingPipe({ ...pendingPipe, pipeType: e.target.value as PipeType })
-                  }
-                  className="w-full border border-slate-300 rounded px-2.5 py-1.5 bg-white"
-                >
-                  <option value="Liquid">Liquid Pipe</option>
-                  <option value="Gas">Gas Pipe</option>
-                  <option value="Suction">Suction Pipe</option>
-                  <option value="Oil Equalising">Oil Equalising Pipe</option>
-                </select>
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
+            <div className="p-3.5 space-y-2.5 bg-[#ECEEF2]">
+              <div className="bg-white border border-[#B8C2CC] rounded-[2px] p-3 space-y-2.5">
                 <div>
-                  <label className="block font-semibold text-slate-700 mb-1">
-                    Actual Pipe Length (metres)
+                  <label className="block font-semibold text-slate-800 mb-1">
+                    Pipe Type
                   </label>
-                  <input
-                    type="number"
-                    step="0.5"
-                    min="0.5"
-                    autoFocus
-                    required
-                    value={pendingPipe.lengthM}
+                  <select
+                    value={pendingPipe.pipeType}
                     onChange={(e) =>
-                      setPendingPipe({ ...pendingPipe, lengthM: e.target.value })
+                      setPendingPipe({ ...pendingPipe, pipeType: e.target.value as PipeType })
                     }
-                    className="w-full border border-slate-300 rounded px-2.5 py-1.5 font-mono"
-                  />
+                    className="w-full border border-[#94A3B8] rounded-[2px] px-2 py-1 bg-white"
+                  >
+                    <option value="Liquid">Liquid Pipe</option>
+                    <option value="Gas">Gas Pipe</option>
+                    <option value="Suction">Suction Pipe</option>
+                    <option value="Oil Equalising">Oil Equalising Pipe</option>
+                  </select>
                 </div>
-                <div>
-                  <label className="block font-semibold text-slate-700 mb-1">
-                    Number of Elbows (Pcs)
-                  </label>
-                  <input
-                    type="number"
-                    step="1"
-                    min="0"
-                    required
-                    value={pendingPipe.elbowCount}
-                    onChange={(e) =>
-                      setPendingPipe({ ...pendingPipe, elbowCount: e.target.value })
-                    }
-                    className="w-full border border-slate-300 rounded px-2.5 py-1.5 font-mono"
-                  />
-                </div>
-              </div>
 
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block font-semibold text-slate-700 mb-1">
-                    Branch Direction
-                  </label>
-                  <div className="grid grid-cols-2 gap-1.5 pt-0.5">
-                    {(['Right', 'Left'] as const).map((dir) => (
-                      <label
-                        key={dir}
-                        className={`flex items-center justify-center gap-1.5 py-1.5 px-2 rounded border cursor-pointer font-medium ${
-                          pendingPipe.branchDirection === dir
-                            ? 'border-[#0052A5] bg-blue-50 text-[#0B2C52]'
-                            : 'border-slate-300 bg-white text-slate-700'
-                        }`}
-                      >
-                        <input
-                          type="radio"
-                          name="branchDirection"
-                          value={dir}
-                          checked={pendingPipe.branchDirection === dir}
-                          onChange={() =>
-                            setPendingPipe({ ...pendingPipe, branchDirection: dir })
-                          }
-                          className="accent-[#0052A5]"
-                        />
-                        {dir}
-                      </label>
-                    ))}
+                <div className="grid grid-cols-2 gap-2.5">
+                  <div>
+                    <label className="block font-semibold text-slate-800 mb-1">
+                      Actual Pipe Length (metres)
+                    </label>
+                    <input
+                      type="number"
+                      step="0.5"
+                      min="0.5"
+                      autoFocus
+                      required
+                      value={pendingPipe.lengthM}
+                      onChange={(e) =>
+                        setPendingPipe({ ...pendingPipe, lengthM: e.target.value })
+                      }
+                      className="w-full border border-[#94A3B8] rounded-[2px] px-2 py-1 font-mono bg-white"
+                    />
+                  </div>
+                  <div>
+                    <label className="block font-semibold text-slate-800 mb-1">
+                      Number of Elbows (Pcs)
+                    </label>
+                    <input
+                      type="number"
+                      step="1"
+                      min="0"
+                      required
+                      value={pendingPipe.elbowCount}
+                      onChange={(e) =>
+                        setPendingPipe({ ...pendingPipe, elbowCount: e.target.value })
+                      }
+                      className="w-full border border-[#94A3B8] rounded-[2px] px-2 py-1 font-mono bg-white"
+                    />
                   </div>
                 </div>
-                <div>
-                  <label className="block font-semibold text-slate-700 mb-1">
-                    Elevation Diff (m)
-                  </label>
-                  <input
-                    type="number"
-                    step="0.5"
-                    value={pendingPipe.elevationM}
-                    onChange={(e) =>
-                      setPendingPipe({ ...pendingPipe, elevationM: e.target.value })
-                    }
-                    className="w-full border border-slate-300 rounded px-2.5 py-1.5 font-mono"
-                  />
+
+                <div className="grid grid-cols-2 gap-2.5">
+                  <div>
+                    <label className="block font-semibold text-slate-800 mb-1">
+                      Branch Direction
+                    </label>
+                    <div className="grid grid-cols-2 gap-1.5 pt-0.5">
+                      {(['Right', 'Left'] as const).map((dir) => (
+                        <label
+                          key={dir}
+                          className={`flex items-center justify-center gap-1.5 py-1 px-2 rounded-[2px] border cursor-pointer font-medium ${
+                            pendingPipe.branchDirection === dir
+                              ? 'border-[#0052A5] bg-blue-50 text-[#001B6B]'
+                              : 'border-[#94A3B8] bg-white text-slate-700'
+                          }`}
+                        >
+                          <input
+                            type="radio"
+                            name="branchDirection"
+                            value={dir}
+                            checked={pendingPipe.branchDirection === dir}
+                            onChange={() =>
+                              setPendingPipe({ ...pendingPipe, branchDirection: dir })
+                            }
+                            className="accent-[#001B6B]"
+                          />
+                          {dir}
+                        </label>
+                      ))}
+                    </div>
+                  </div>
+                  <div>
+                    <label className="block font-semibold text-slate-800 mb-1">
+                      Elevation Diff (m)
+                    </label>
+                    <input
+                      type="number"
+                      step="0.5"
+                      value={pendingPipe.elevationM}
+                      onChange={(e) =>
+                        setPendingPipe({ ...pendingPipe, elevationM: e.target.value })
+                      }
+                      className="w-full border border-[#94A3B8] rounded-[2px] px-2 py-1 font-mono bg-white"
+                    />
+                  </div>
                 </div>
               </div>
             </div>
 
-            <div className="px-4 py-2.5 bg-slate-50 border-t border-slate-200 flex justify-end gap-2">
+            <div className="px-3.5 py-2 bg-[#DDE2E9] border-t border-[#B8C2CC] flex justify-end gap-2">
+              <button
+                type="submit"
+                className="px-4 py-1 bg-[#001B6B] hover:bg-[#0B2C52] text-white rounded-[2px] font-semibold"
+              >
+                Done
+              </button>
               <button
                 type="button"
                 onClick={() => setPendingPipe(null)}
-                className="px-3.5 py-1.5 border border-slate-300 rounded bg-white text-slate-700 hover:bg-slate-100"
+                className="px-3.5 py-1 border border-[#94A3B8] rounded-[2px] bg-white text-slate-800 hover:bg-slate-100"
               >
                 Cancel
-              </button>
-              <button
-                type="submit"
-                className="px-4 py-1.5 bg-[#001B6B] hover:bg-[#0B2C52] text-white rounded font-semibold"
-              >
-                Done
               </button>
             </div>
           </form>

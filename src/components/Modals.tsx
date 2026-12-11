@@ -35,14 +35,18 @@ import {
   VrfProject,
 } from '../types/vrf';
 import {
+  DrawingBounds,
   buildSldSvgString,
+  computeDrawingContentBounds,
   exportDrawingDxf,
+  exportDrawingPdfTiled,
   exportDrawingPng,
   exportDrawingSvg,
   exportEquipmentExcel,
   exportPipeExcel,
   exportProjectJsonBackup,
   exportProjectToPdf,
+  getTiledPageGrid,
 } from '../utils/exportReports';
 import {
   CAD_TOOLBAR_ITEMS,
@@ -321,94 +325,98 @@ export const ProjectDetailsModal: React.FC<{
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-slate-900/45 flex items-center justify-center p-4">
-      <div className="bg-white border border-slate-300 rounded-lg shadow-xl w-full max-w-3xl max-h-[92vh] flex flex-col overflow-hidden">
-        <div className="px-4 py-3 bg-[#0B2C52] text-white flex items-center justify-between">
-          <h3 className="text-sm font-semibold">Project And Customer Details</h3>
+    <div className="fixed inset-0 z-50 bg-slate-900/45 flex items-center justify-center p-3">
+      <div className="bg-[#ECEEF2] border border-[#64748B] rounded-[3px] shadow-2xl w-full max-w-3xl max-h-[92vh] flex flex-col overflow-hidden">
+        <div className="px-3.5 py-2 bg-[#001B6B] text-white flex items-center justify-between border-b border-[#00124A]">
+          <h3 className="text-[13px] font-semibold tracking-tight">Project and Customer Details</h3>
           <button type="button" onClick={onClose} className="text-white/80 hover:text-white">
             <X className="w-4 h-4" />
           </button>
         </div>
 
-        <div className="px-4 pt-2 border-b border-slate-200 flex gap-3 text-xs bg-slate-50">
+        <div className="px-3 pt-2 border-b border-[#B8C2CC] flex gap-1 text-xs bg-[#DDE2E9]">
           <button
             type="button"
             onClick={() => setTab('customer')}
-            className={`px-3 py-2 font-semibold border-b-2 ${
+            className={`px-3 py-1.5 font-semibold border border-b-0 rounded-t-[2px] ${
               tab === 'customer'
-                ? 'border-[#0052A5] text-[#0052A5]'
-                : 'border-transparent text-slate-600'
+                ? 'bg-[#ECEEF2] border-[#94A3B8] text-[#001B6B]'
+                : 'bg-[#CFD6DF] border-transparent text-slate-700 hover:bg-[#E2E6EC]'
             }`}
           >
-            Tab A: Project And Customer Details
+            Project and Customer Details
           </button>
           <button
             type="button"
             onClick={() => setTab('design')}
-            className={`px-3 py-2 font-semibold border-b-2 ${
+            className={`px-3 py-1.5 font-semibold border border-b-0 rounded-t-[2px] ${
               tab === 'design'
-                ? 'border-[#0052A5] text-[#0052A5]'
-                : 'border-transparent text-slate-600'
+                ? 'bg-[#ECEEF2] border-[#94A3B8] text-[#001B6B]'
+                : 'bg-[#CFD6DF] border-transparent text-slate-700 hover:bg-[#E2E6EC]'
             }`}
           >
-            Tab B: Design Conditions
+            Design Condition
           </button>
         </div>
 
-        <div className="p-5 overflow-y-auto space-y-4 text-xs">
+        <div className="p-4 overflow-y-auto space-y-3 text-xs bg-[#ECEEF2]">
           {validationError && (
-            <div className="p-2.5 bg-red-50 border border-red-200 rounded text-red-700 font-medium">
+            <div className="p-2 bg-red-50 border border-red-300 rounded-[2px] text-red-700 font-medium">
               {validationError}
             </div>
           )}
 
           {tab === 'customer' ? (
             <>
-              <div className="flex flex-wrap items-center justify-between gap-4 pb-3 border-b border-slate-200">
-                <span className="font-semibold text-slate-800">Outdoor Unit Configuration:</span>
-                <div className="flex items-center gap-6">
-                  <label className="inline-flex items-center gap-2.5 font-medium cursor-pointer p-1.5 rounded border border-slate-200 hover:border-[#0052A5] bg-slate-50/70">
-                    <TopDischargeOduIcon size={32} />
+              <div className="flex flex-wrap items-center justify-between gap-3 px-3 py-2 border border-[#B8C2CC] bg-white rounded-[2px]">
+                <span className="font-semibold text-[#001B6B]">Outdoor Unit Type:</span>
+                <div className="flex items-center gap-5">
+                  <label className="inline-flex items-center gap-2 font-medium cursor-pointer px-2 py-1 rounded-[2px] border border-[#CBD5E1] hover:border-[#0052A5] bg-[#F8FAFC]">
                     <input
-                      type="radio"
+                      type="checkbox"
                       checked={draft.dischargeType === 'Top Discharge'}
                       onChange={() => setDraft({ ...draft, dischargeType: 'Top Discharge' })}
+                      className="accent-[#001B6B]"
                     />
+                    <TopDischargeOduIcon size={28} />
                     <span>Top Discharge</span>
                   </label>
-                  <label className="inline-flex items-center gap-2.5 font-medium cursor-pointer p-1.5 rounded border border-slate-200 hover:border-[#0052A5] bg-slate-50/70">
-                    <SideDischargeOduIcon size={32} />
+                  <label className="inline-flex items-center gap-2 font-medium cursor-pointer px-2 py-1 rounded-[2px] border border-[#CBD5E1] hover:border-[#0052A5] bg-[#F8FAFC]">
                     <input
-                      type="radio"
+                      type="checkbox"
                       checked={draft.dischargeType === 'Side Discharge'}
                       onChange={() => setDraft({ ...draft, dischargeType: 'Side Discharge' })}
+                      className="accent-[#001B6B]"
                     />
+                    <SideDischargeOduIcon size={28} />
                     <span>Side Discharge</span>
                   </label>
                 </div>
               </div>
 
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <div className="border border-slate-200 rounded p-3 space-y-2">
-                  <div className="font-semibold text-[#0B2C52]">General Information</div>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                <div className="border border-[#B8C2CC] bg-white rounded-[2px] p-3 space-y-2">
+                  <div className="font-semibold text-[#001B6B] border-b border-slate-200 pb-1">
+                    General Information
+                  </div>
                   <div className="grid grid-cols-2 gap-2">
                     <div>
-                      <label className="text-[11px] text-slate-500">Date</label>
+                      <label className="text-[11px] text-slate-600">Date</label>
                       <input
                         type="date"
                         value={draft.date}
                         onChange={(e) => setDraft({ ...draft, date: e.target.value })}
-                        className="w-full border border-slate-200 rounded px-2 py-1"
+                        className="w-full border border-[#94A3B8] rounded-[2px] px-2 py-1 bg-white"
                       />
                     </div>
                     <div>
-                      <label className="text-[11px] text-slate-500">Project Number</label>
+                      <label className="text-[11px] text-slate-600">Project Number</label>
                       <input
                         type="text"
                         placeholder="BSL-2026-001"
                         value={draft.projectNumber}
                         onChange={(e) => setDraft({ ...draft, projectNumber: e.target.value })}
-                        className="w-full border border-slate-200 rounded px-2 py-1"
+                        className="w-full border border-[#94A3B8] rounded-[2px] px-2 py-1 bg-white"
                       />
                     </div>
                   </div>
@@ -417,25 +425,25 @@ export const ProjectDetailsModal: React.FC<{
                     placeholder="Project Name *"
                     value={draft.projectName}
                     onChange={(e) => setDraft({ ...draft, projectName: e.target.value })}
-                    className="w-full border border-slate-200 rounded px-2 py-1"
+                    className="w-full border border-[#94A3B8] rounded-[2px] px-2 py-1 bg-white"
                   />
                   <input
                     type="text"
                     placeholder="Site Address"
                     value={draft.siteAddress}
                     onChange={(e) => setDraft({ ...draft, siteAddress: e.target.value })}
-                    className="w-full border border-slate-200 rounded px-2 py-1"
+                    className="w-full border border-[#94A3B8] rounded-[2px] px-2 py-1 bg-white"
                   />
                   <input
                     type="text"
                     placeholder="Project Location (City / Site Region)"
                     value={draft.projectLocation || ''}
                     onChange={(e) => setDraft({ ...draft, projectLocation: e.target.value })}
-                    className="w-full border border-slate-200 rounded px-2 py-1"
+                    className="w-full border border-[#94A3B8] rounded-[2px] px-2 py-1 bg-white"
                   />
                   <div className="grid grid-cols-3 gap-2">
                     <div>
-                      <label className="text-[10.5px] text-slate-500">Req. Cap (TR)</label>
+                      <label className="text-[10.5px] text-slate-600">Req. Cap (TR)</label>
                       <input
                         type="number"
                         step="0.5"
@@ -444,11 +452,11 @@ export const ProjectDetailsModal: React.FC<{
                         onChange={(e) =>
                           setDraft({ ...draft, requiredCapacityTr: Number(e.target.value) || 0 })
                         }
-                        className="w-full border border-slate-200 rounded px-2 py-1 font-mono"
+                        className="w-full border border-[#94A3B8] rounded-[2px] px-2 py-1 font-mono bg-white"
                       />
                     </div>
                     <div>
-                      <label className="text-[10.5px] text-slate-500">Pipe Len (m)</label>
+                      <label className="text-[10.5px] text-slate-600">Pipe Len (m)</label>
                       <input
                         type="number"
                         step="0.5"
@@ -457,11 +465,11 @@ export const ProjectDetailsModal: React.FC<{
                         onChange={(e) =>
                           setDraft({ ...draft, defaultPipeLengthM: Number(e.target.value) || 0 })
                         }
-                        className="w-full border border-slate-200 rounded px-2 py-1 font-mono"
+                        className="w-full border border-[#94A3B8] rounded-[2px] px-2 py-1 font-mono bg-white"
                       />
                     </div>
                     <div>
-                      <label className="text-[10.5px] text-slate-500">Elbows (Pcs)</label>
+                      <label className="text-[10.5px] text-slate-600">Elbows (Pcs)</label>
                       <input
                         type="number"
                         step="1"
@@ -473,7 +481,7 @@ export const ProjectDetailsModal: React.FC<{
                             defaultElbows: Math.max(0, Math.round(Number(e.target.value) || 0)),
                           })
                         }
-                        className="w-full border border-slate-200 rounded px-2 py-1 font-mono"
+                        className="w-full border border-[#94A3B8] rounded-[2px] px-2 py-1 font-mono bg-white"
                       />
                     </div>
                   </div>
@@ -482,12 +490,14 @@ export const ProjectDetailsModal: React.FC<{
                     placeholder="Project Description"
                     value={draft.projectDescription}
                     onChange={(e) => setDraft({ ...draft, projectDescription: e.target.value })}
-                    className="w-full border border-slate-200 rounded px-2 py-1"
+                    className="w-full border border-[#94A3B8] rounded-[2px] px-2 py-1 bg-white"
                   />
                 </div>
 
-                <div className="border border-slate-200 rounded p-3 space-y-2">
-                  <div className="font-semibold text-[#0B2C52]">Customer Information</div>
+                <div className="border border-[#B8C2CC] bg-white rounded-[2px] p-3 space-y-2">
+                  <div className="font-semibold text-[#001B6B] border-b border-slate-200 pb-1">
+                    Customer Information
+                  </div>
                   <input
                     type="text"
                     placeholder="Customer Name"
@@ -495,7 +505,7 @@ export const ProjectDetailsModal: React.FC<{
                     onChange={(e) =>
                       setDraft({ ...draft, customer: { ...draft.customer, name: e.target.value } })
                     }
-                    className="w-full border border-slate-200 rounded px-2 py-1"
+                    className="w-full border border-[#94A3B8] rounded-[2px] px-2 py-1 bg-white"
                   />
                   <input
                     type="text"
@@ -504,7 +514,7 @@ export const ProjectDetailsModal: React.FC<{
                     onChange={(e) =>
                       setDraft({ ...draft, customer: { ...draft.customer, address: e.target.value } })
                     }
-                    className="w-full border border-slate-200 rounded px-2 py-1"
+                    className="w-full border border-[#94A3B8] rounded-[2px] px-2 py-1 bg-white"
                   />
                   <input
                     type="text"
@@ -513,7 +523,7 @@ export const ProjectDetailsModal: React.FC<{
                     onChange={(e) =>
                       setDraft({ ...draft, customer: { ...draft.customer, city: e.target.value } })
                     }
-                    className="w-full border border-slate-200 rounded px-2 py-1"
+                    className="w-full border border-[#94A3B8] rounded-[2px] px-2 py-1 bg-white"
                   />
                   <div className="grid grid-cols-2 gap-2">
                     <input
@@ -526,7 +536,7 @@ export const ProjectDetailsModal: React.FC<{
                           customer: { ...draft.customer, contactPerson: e.target.value },
                         })
                       }
-                      className="w-full border border-slate-200 rounded px-2 py-1"
+                      className="w-full border border-[#94A3B8] rounded-[2px] px-2 py-1 bg-white"
                     />
                     <input
                       type="text"
@@ -538,13 +548,15 @@ export const ProjectDetailsModal: React.FC<{
                           customer: { ...draft.customer, telNo: e.target.value },
                         })
                       }
-                      className="w-full border border-slate-200 rounded px-2 py-1"
+                      className="w-full border border-[#94A3B8] rounded-[2px] px-2 py-1 bg-white"
                     />
                   </div>
                 </div>
 
-                <div className="border border-slate-200 rounded p-3 space-y-2">
-                  <div className="font-semibold text-[#0B2C52]">Dealer Information</div>
+                <div className="border border-[#B8C2CC] bg-white rounded-[2px] p-3 space-y-2">
+                  <div className="font-semibold text-[#001B6B] border-b border-slate-200 pb-1">
+                    Dealer Information
+                  </div>
                   <input
                     type="text"
                     placeholder="Dealer Name"
@@ -552,7 +564,7 @@ export const ProjectDetailsModal: React.FC<{
                     onChange={(e) =>
                       setDraft({ ...draft, dealer: { ...draft.dealer, name: e.target.value } })
                     }
-                    className="w-full border border-slate-200 rounded px-2 py-1"
+                    className="w-full border border-[#94A3B8] rounded-[2px] px-2 py-1 bg-white"
                   />
                   <input
                     type="text"
@@ -561,7 +573,7 @@ export const ProjectDetailsModal: React.FC<{
                     onChange={(e) =>
                       setDraft({ ...draft, dealer: { ...draft.dealer, address: e.target.value } })
                     }
-                    className="w-full border border-slate-200 rounded px-2 py-1"
+                    className="w-full border border-[#94A3B8] rounded-[2px] px-2 py-1 bg-white"
                   />
                   <input
                     type="text"
@@ -570,7 +582,7 @@ export const ProjectDetailsModal: React.FC<{
                     onChange={(e) =>
                       setDraft({ ...draft, dealer: { ...draft.dealer, city: e.target.value } })
                     }
-                    className="w-full border border-slate-200 rounded px-2 py-1"
+                    className="w-full border border-[#94A3B8] rounded-[2px] px-2 py-1 bg-white"
                   />
                   <div className="grid grid-cols-2 gap-2">
                     <input
@@ -583,7 +595,7 @@ export const ProjectDetailsModal: React.FC<{
                           dealer: { ...draft.dealer, contactPerson: e.target.value },
                         })
                       }
-                      className="w-full border border-slate-200 rounded px-2 py-1"
+                      className="w-full border border-[#94A3B8] rounded-[2px] px-2 py-1 bg-white"
                     />
                     <input
                       type="text"
@@ -595,13 +607,15 @@ export const ProjectDetailsModal: React.FC<{
                           dealer: { ...draft.dealer, telNo: e.target.value },
                         })
                       }
-                      className="w-full border border-slate-200 rounded px-2 py-1"
+                      className="w-full border border-[#94A3B8] rounded-[2px] px-2 py-1 bg-white"
                     />
                   </div>
                 </div>
 
-                <div className="border border-slate-200 rounded p-3 space-y-2">
-                  <div className="font-semibold text-[#0B2C52]">Blue Star Engineer Information</div>
+                <div className="border border-[#B8C2CC] bg-white rounded-[2px] p-3 space-y-2">
+                  <div className="font-semibold text-[#001B6B] border-b border-slate-200 pb-1">
+                    BSI Information
+                  </div>
                   <input
                     type="text"
                     placeholder="Engineer Name"
@@ -612,7 +626,7 @@ export const ProjectDetailsModal: React.FC<{
                         bsl: { ...draft.bsl, engineerName: e.target.value },
                       })
                     }
-                    className="w-full border border-slate-200 rounded px-2 py-1"
+                    className="w-full border border-[#94A3B8] rounded-[2px] px-2 py-1 bg-white"
                   />
                   <input
                     type="text"
@@ -621,17 +635,29 @@ export const ProjectDetailsModal: React.FC<{
                     onChange={(e) =>
                       setDraft({ ...draft, bsl: { ...draft.bsl, city: e.target.value } })
                     }
-                    className="w-full border border-slate-200 rounded px-2 py-1"
+                    className="w-full border border-[#94A3B8] rounded-[2px] px-2 py-1 bg-white"
                   />
-                  <input
-                    type="text"
-                    placeholder="Region (North / South / East / West)"
-                    value={draft.bsl.region}
-                    onChange={(e) =>
-                      setDraft({ ...draft, bsl: { ...draft.bsl, region: e.target.value } })
-                    }
-                    className="w-full border border-slate-200 rounded px-2 py-1"
-                  />
+                  <div>
+                    <label className="text-[11px] text-slate-600">Region</label>
+                    <select
+                      value={draft.bsl.region || ''}
+                      onChange={(e) =>
+                        setDraft({ ...draft, bsl: { ...draft.bsl, region: e.target.value } })
+                      }
+                      className="w-full border border-[#94A3B8] rounded-[2px] px-2 py-1 bg-white"
+                    >
+                      <option value="">-- Select Region --</option>
+                      {['North', 'South', 'East', 'West', 'Central'].map((r) => (
+                        <option key={r} value={r}>
+                          {r}
+                        </option>
+                      ))}
+                      {draft.bsl.region &&
+                        !['North', 'South', 'East', 'West', 'Central'].includes(draft.bsl.region) && (
+                          <option value={draft.bsl.region}>{draft.bsl.region}</option>
+                        )}
+                    </select>
+                  </div>
                   <input
                     type="text"
                     placeholder="Telephone Number"
@@ -639,14 +665,14 @@ export const ProjectDetailsModal: React.FC<{
                     onChange={(e) =>
                       setDraft({ ...draft, bsl: { ...draft.bsl, telNo: e.target.value } })
                     }
-                    className="w-full border border-slate-200 rounded px-2 py-1"
+                    className="w-full border border-[#94A3B8] rounded-[2px] px-2 py-1 bg-white"
                   />
                 </div>
               </div>
             </>
           ) : (
-            <div className="border border-slate-200 rounded p-4 space-y-3 bg-slate-50/50">
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div className="border border-[#B8C2CC] bg-white rounded-[2px] p-4 space-y-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="block font-semibold text-slate-800 mb-1">System Mode</label>
                   <select
@@ -663,7 +689,7 @@ export const ProjectDetailsModal: React.FC<{
                         },
                       })
                     }
-                    className="w-full border border-slate-200 rounded px-2.5 py-1.5 bg-white"
+                    className="w-full border border-[#94A3B8] rounded-[2px] px-2 py-1 bg-white"
                   >
                     <option value="Cooling Only">Cooling Only</option>
                     <option value="Heat Pump">Heat Pump</option>
@@ -684,7 +710,7 @@ export const ProjectDetailsModal: React.FC<{
                         },
                       })
                     }
-                    className="w-full border border-slate-200 rounded px-2.5 py-1.5 bg-white"
+                    className="w-full border border-[#94A3B8] rounded-[2px] px-2 py-1 bg-white"
                   >
                     <option value="R410A">R410A</option>
                     <option value="R32">R32</option>
@@ -708,7 +734,7 @@ export const ProjectDetailsModal: React.FC<{
                         },
                       })
                     }
-                    className="w-full border border-slate-200 rounded px-2.5 py-1.5 font-mono bg-white"
+                    className="w-full border border-[#94A3B8] rounded-[2px] px-2 py-1 font-mono bg-white"
                   />
                 </div>
 
@@ -729,7 +755,7 @@ export const ProjectDetailsModal: React.FC<{
                         },
                       })
                     }
-                    className="w-full border border-slate-200 rounded px-2.5 py-1.5 font-mono bg-white"
+                    className="w-full border border-[#94A3B8] rounded-[2px] px-2 py-1 font-mono bg-white"
                   />
                 </div>
 
@@ -751,7 +777,7 @@ export const ProjectDetailsModal: React.FC<{
                         },
                       })
                     }
-                    className="w-full border border-slate-200 rounded px-2.5 py-1.5 font-mono bg-white"
+                    className="w-full border border-[#94A3B8] rounded-[2px] px-2 py-1 font-mono bg-white"
                   />
                 </div>
 
@@ -773,7 +799,7 @@ export const ProjectDetailsModal: React.FC<{
                         },
                       })
                     }
-                    className="w-full border border-slate-200 rounded px-2.5 py-1.5 font-mono bg-white"
+                    className="w-full border border-[#94A3B8] rounded-[2px] px-2 py-1 font-mono bg-white"
                   />
                 </div>
 
@@ -795,7 +821,7 @@ export const ProjectDetailsModal: React.FC<{
                         },
                       })
                     }
-                    className="w-full border border-slate-200 rounded px-2.5 py-1.5 font-mono bg-white"
+                    className="w-full border border-[#94A3B8] rounded-[2px] px-2 py-1 font-mono bg-white"
                   />
                 </div>
               </div>
@@ -803,36 +829,40 @@ export const ProjectDetailsModal: React.FC<{
           )}
         </div>
 
-        <div className="px-5 py-3 bg-slate-50 border-t border-slate-200 flex justify-between items-center text-xs">
-          <div className="text-slate-500">
-            {tab === 'customer' ? 'Proceed to Tab B to verify ambient & load conditions.' : 'Validation enforced on save.'}
-          </div>
-          <div className="flex gap-2">
-            {tab === 'customer' ? (
-              <button
-                type="button"
-                onClick={() => setTab('design')}
-                className="px-4 py-1.5 bg-[#0052A5] text-white rounded font-medium hover:bg-[#004185]"
-              >
-                Next →
-              </button>
-            ) : (
+        <div className="px-4 py-2.5 bg-[#DDE2E9] border-t border-[#B8C2CC] flex justify-end items-center gap-2 text-xs">
+          {tab === 'customer' ? (
+            <>
               <button
                 type="button"
                 onClick={validateAndSave}
-                className="px-4 py-1.5 bg-[#0052A5] text-white rounded font-medium hover:bg-[#004185]"
+                className="px-3.5 py-1 border border-[#94A3B8] rounded-[2px] bg-white text-slate-800 hover:bg-slate-100 font-medium"
               >
-                Save &amp; Done
+                Save
               </button>
-            )}
+              <button
+                type="button"
+                onClick={() => setTab('design')}
+                className="px-4 py-1 bg-[#001B6B] text-white rounded-[2px] font-medium hover:bg-[#0B2C52]"
+              >
+                Next
+              </button>
+            </>
+          ) : (
             <button
               type="button"
-              onClick={onClose}
-              className="px-4 py-1.5 border border-slate-200 rounded bg-white text-slate-700 hover:bg-slate-100"
+              onClick={validateAndSave}
+              className="px-4 py-1 bg-[#001B6B] text-white rounded-[2px] font-medium hover:bg-[#0B2C52]"
             >
-              Close
+              Done
             </button>
-          </div>
+          )}
+          <button
+            type="button"
+            onClick={onClose}
+            className="px-4 py-1 border border-[#94A3B8] rounded-[2px] bg-white text-slate-800 hover:bg-slate-100 font-medium"
+          >
+            Close
+          </button>
         </div>
       </div>
     </div>
@@ -3435,15 +3465,24 @@ export const NewProjectWizardModal: React.FC<{
                   }
                   className="w-full border border-slate-200 rounded px-2 py-1.5 bg-white"
                 />
-                <input
-                  type="text"
-                  placeholder="Region (North / South / East / West)"
-                  value={draft.bsl.region}
+                <select
+                  value={draft.bsl.region || ''}
                   onChange={(e) =>
                     setDraft({ ...draft, bsl: { ...draft.bsl, region: e.target.value } })
                   }
-                  className="w-full border border-slate-200 rounded px-2 py-1.5 bg-white"
-                />
+                  className="w-full border border-slate-300 rounded-[2px] px-2 py-1.5 bg-white"
+                >
+                  <option value="">-- Select Region --</option>
+                  {['North', 'South', 'East', 'West', 'Central'].map((r) => (
+                    <option key={r} value={r}>
+                      {r}
+                    </option>
+                  ))}
+                  {draft.bsl.region &&
+                    !['North', 'South', 'East', 'West', 'Central'].includes(draft.bsl.region) && (
+                      <option value={draft.bsl.region}>{draft.bsl.region}</option>
+                    )}
+                </select>
                 <input
                   type="text"
                   placeholder="Telephone Number"
@@ -3647,7 +3686,7 @@ export const NewProjectWizardModal: React.FC<{
   );
 };
 
-/* 13. Engineering Drawing Print Sheet Modal (Clean Print Preview via CSS @media print) */
+/* 13. Engineering Drawing Print Sheet Modal (Clean Print Preview + Multi-Page / Selected-Area PDF) */
 export const PrintDrawingModal: React.FC<{
   project: VrfProject;
   summary: VerificationSummary;
@@ -3656,29 +3695,55 @@ export const PrintDrawingModal: React.FC<{
   onClose: () => void;
 }> = ({ project, summary, selectedSystemId, onRecordExport, onClose }) => {
   const [printScope, setPrintScope] = useState<string>(selectedSystemId);
-  const sldSvg = useMemo(
-    () => buildSldSvgString(project, printScope),
+  const [areaMode, setAreaMode] = useState<'full' | 'custom'>('full');
+  const [pdfLayoutMode, setPdfLayoutMode] = useState<'tiled' | 'fit'>('tiled');
+  const [busyPdf, setBusyPdf] = useState(false);
+
+  const fullBounds = useMemo(
+    () => computeDrawingContentBounds(project, printScope),
     [project, printScope]
   );
 
+  const [customBounds, setCustomBounds] = useState<DrawingBounds>(() =>
+    computeDrawingContentBounds(project, selectedSystemId)
+  );
+
+  const activeBounds = areaMode === 'custom' ? customBounds : fullBounds;
+  const pageGrid = useMemo(
+    () => getTiledPageGrid(activeBounds, project.drawingSettings.sheetSize),
+    [activeBounds, project.drawingSettings.sheetSize]
+  );
+
+  const sldSvg = useMemo(
+    () => buildSldSvgString(project, printScope, activeBounds),
+    [project, printScope, activeBounds]
+  );
+
   return (
-    <div className="fixed inset-0 z-50 bg-slate-900/55 flex items-center justify-center p-4">
-      <div className="bg-white border border-slate-300 rounded-lg shadow-xl w-full max-w-6xl max-h-[92vh] flex flex-col overflow-hidden text-xs">
-        <div className="no-print px-4 py-3 bg-[#0B2C52] text-white flex items-center justify-between">
+    <div className="fixed inset-0 z-50 bg-slate-900/55 flex items-center justify-center p-3">
+      <div className="bg-[#ECEEF2] border border-[#64748B] rounded-[3px] shadow-2xl w-full max-w-6xl max-h-[94vh] flex flex-col overflow-hidden text-xs">
+        <div className="no-print px-4 py-2.5 bg-[#001B6B] text-white flex items-center justify-between">
           <div className="flex items-center gap-2.5">
             <Printer className="w-4 h-4" />
             <div>
-              <h3 className="text-sm font-semibold">Print Engineering Drawing</h3>
+              <h3 className="text-sm font-semibold">Print &amp; Multi-Page PDF Drawing Export</h3>
               <p className="text-[11px] text-blue-100">
-                Sheet {project.drawingSettings.sheetSize} ({project.drawingSettings.orientation.toUpperCase()}) · {project.details.dischargeType}
+                Sheet {project.drawingSettings.sheetSize} ({project.drawingSettings.orientation.toUpperCase()}) ·{' '}
+                {pdfLayoutMode === 'tiled'
+                  ? `Auto Multi-Page (${pageGrid.totalPages} page${pageGrid.totalPages > 1 ? 's' : ''}, ${pageGrid.cols}×${pageGrid.rows})`
+                  : 'Fit to Single Page'}
               </p>
             </div>
           </div>
           <div className="flex items-center gap-2">
             <select
               value={printScope}
-              onChange={(e) => setPrintScope(e.target.value)}
-              className="bg-[#001B6B] text-white border border-white/30 rounded px-2 py-1 text-xs"
+              onChange={(e) => {
+                const next = e.target.value;
+                setPrintScope(next);
+                setCustomBounds(computeDrawingContentBounds(project, next));
+              }}
+              className="bg-[#0B2C52] text-white border border-white/30 rounded-[2px] px-2 py-1 text-xs"
             >
               <option value="ALL">All Systems ({project.systems.length})</option>
               {project.systems.map((s) => (
@@ -3690,10 +3755,10 @@ export const PrintDrawingModal: React.FC<{
             <button
               type="button"
               onClick={() => window.print()}
-              className="px-3.5 py-1.5 bg-amber-400 hover:bg-amber-300 text-slate-950 font-bold rounded inline-flex items-center gap-1.5"
+              className="px-3.5 py-1 bg-amber-400 hover:bg-amber-300 text-slate-950 font-bold rounded-[2px] inline-flex items-center gap-1.5"
             >
               <Printer className="w-3.5 h-3.5" />
-              Print Now
+              Print Sheet
             </button>
             <button
               type="button"
@@ -3705,7 +3770,104 @@ export const PrintDrawingModal: React.FC<{
           </div>
         </div>
 
-        <div id="vrf-print-sheet" className="p-5 overflow-y-auto bg-white space-y-4">
+        {/* Drawing Scope & Area Selection Bar */}
+        <div className="no-print px-4 py-2 bg-[#DDE2E9] border-b border-[#B8C2CC] flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-3">
+            <span className="font-semibold text-[#001B6B]">Area Scope:</span>
+            <label className="inline-flex items-center gap-1.5 cursor-pointer">
+              <input
+                type="radio"
+                checked={areaMode === 'full'}
+                onChange={() => setAreaMode('full')}
+                className="accent-[#001B6B]"
+              />
+              <span>Full Expandable Drawing</span>
+            </label>
+            <label className="inline-flex items-center gap-1.5 cursor-pointer">
+              <input
+                type="radio"
+                checked={areaMode === 'custom'}
+                onChange={() => {
+                  setAreaMode('custom');
+                  setCustomBounds(fullBounds);
+                }}
+                className="accent-[#001B6B]"
+              />
+              <span>Selected Area Bounds</span>
+            </label>
+
+            {areaMode === 'custom' && (
+              <div className="flex flex-wrap items-center gap-1.5 font-mono text-[11px]">
+                <label className="inline-flex items-center gap-1">
+                  X1:
+                  <input
+                    type="number"
+                    value={customBounds.minX}
+                    onChange={(e) =>
+                      setCustomBounds({ ...customBounds, minX: Number(e.target.value) || 0 })
+                    }
+                    className="w-16 border border-[#94A3B8] bg-white px-1.5 py-0.5 rounded-[2px]"
+                  />
+                </label>
+                <label className="inline-flex items-center gap-1">
+                  Y1:
+                  <input
+                    type="number"
+                    value={customBounds.minY}
+                    onChange={(e) =>
+                      setCustomBounds({ ...customBounds, minY: Number(e.target.value) || 0 })
+                    }
+                    className="w-16 border border-[#94A3B8] bg-white px-1.5 py-0.5 rounded-[2px]"
+                  />
+                </label>
+                <label className="inline-flex items-center gap-1">
+                  X2:
+                  <input
+                    type="number"
+                    value={customBounds.maxX}
+                    onChange={(e) =>
+                      setCustomBounds({
+                        ...customBounds,
+                        maxX: Math.max(customBounds.minX + 200, Number(e.target.value) || 1400),
+                      })
+                    }
+                    className="w-16 border border-[#94A3B8] bg-white px-1.5 py-0.5 rounded-[2px]"
+                  />
+                </label>
+                <label className="inline-flex items-center gap-1">
+                  Y2:
+                  <input
+                    type="number"
+                    value={customBounds.maxY}
+                    onChange={(e) =>
+                      setCustomBounds({
+                        ...customBounds,
+                        maxY: Math.max(customBounds.minY + 200, Number(e.target.value) || 750),
+                      })
+                    }
+                    className="w-16 border border-[#94A3B8] bg-white px-1.5 py-0.5 rounded-[2px]"
+                  />
+                </label>
+              </div>
+            )}
+          </div>
+
+          <div className="flex items-center gap-3">
+            <span className="font-semibold text-[#001B6B]">PDF Layout:</span>
+            <select
+              value={pdfLayoutMode}
+              onChange={(e) => setPdfLayoutMode(e.target.value as 'tiled' | 'fit')}
+              className="border border-[#94A3B8] bg-white px-2 py-1 rounded-[2px]"
+            >
+              <option value="tiled">
+                Auto Multi-Page PDF ({pageGrid.totalPages} {pageGrid.totalPages === 1 ? 'Page' : 'Pages'})
+              </option>
+              <option value="fit">Fit to Single Sheet (1 Page)</option>
+            </select>
+          </div>
+        </div>
+
+        <div id="vrf-print-sheet" className="p-4 overflow-y-auto bg-white space-y-3 flex-1">
           <div className="border-2 border-[#0B2C52] p-3 flex flex-wrap justify-between gap-4 bg-slate-50/60">
             <div className="space-y-0.5">
               <div className="text-sm font-bold text-[#0B2C52]">
@@ -3728,13 +3890,13 @@ export const PrintDrawingModal: React.FC<{
                 <strong>Engineer:</strong> {project.details.bsl.engineerName || '—'} ({project.details.bsl.region || '—'})
               </div>
               <div>
-                <strong>Date:</strong> {project.details.date} · <strong>Qty Match:</strong>{' '}
-                {summary.quantityAccuracyPct.toFixed(1)}%
+                <strong>Date:</strong> {project.details.date} · <strong>Area:</strong>{' '}
+                {activeBounds.maxX - activeBounds.minX}×{activeBounds.maxY - activeBounds.minY}px
               </div>
             </div>
           </div>
 
-          <div className="border border-slate-300 rounded p-2 bg-white">
+          <div className="border border-slate-300 rounded-[2px] p-2 bg-white">
             <img
               src={`data:image/svg+xml;utf8,${encodeURIComponent(sldSvg)}`}
               alt="Printable Refrigerant Piping Diagram"
@@ -3768,18 +3930,43 @@ export const PrintDrawingModal: React.FC<{
           </div>
         </div>
 
-        <div className="no-print px-5 py-3 bg-slate-50 border-t border-slate-200 flex justify-between items-center">
-          <div className="flex items-center gap-2">
+        <div className="no-print px-4 py-2.5 bg-[#DDE2E9] border-t border-[#B8C2CC] flex flex-wrap justify-between items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              disabled={busyPdf}
+              onClick={async () => {
+                setBusyPdf(true);
+                try {
+                  const res = await exportDrawingPdfTiled(project, summary, {
+                    systemId: printScope,
+                    mode: pdfLayoutMode,
+                    areaBounds: activeBounds,
+                  });
+                  onRecordExport?.(res.fileName, 'PDF_DRAWING', res.byteSize);
+                } finally {
+                  setBusyPdf(false);
+                }
+              }}
+              className="px-3.5 py-1.5 bg-[#001B6B] hover:bg-[#0B2C52] text-white rounded-[2px] font-semibold inline-flex items-center gap-1.5 disabled:opacity-50"
+            >
+              <FileText className="w-3.5 h-3.5" />
+              {busyPdf
+                ? 'Generating PDF...'
+                : pdfLayoutMode === 'tiled'
+                ? `Export Multi-Page Drawing PDF (${pageGrid.totalPages}p)`
+                : 'Export Single-Page Drawing PDF'}
+            </button>
             <button
               type="button"
               onClick={async () => {
-                const res = await exportDrawingPng(project, printScope);
+                const res = await exportDrawingPng(project, printScope, activeBounds);
                 onRecordExport?.(res.fileName, 'PNG', res.byteSize);
               }}
-              className="px-3.5 py-1.5 border border-slate-300 bg-white hover:bg-slate-100 rounded font-medium inline-flex items-center gap-1.5"
+              className="px-3 py-1.5 border border-[#94A3B8] bg-white hover:bg-slate-100 rounded-[2px] font-medium inline-flex items-center gap-1.5"
             >
               <Download className="w-3.5 h-3.5 text-[#0052A5]" />
-              Save as PNG
+              Save PNG
             </button>
             <button
               type="button"
@@ -3787,16 +3974,16 @@ export const PrintDrawingModal: React.FC<{
                 const res = exportProjectToPdf(project, summary);
                 onRecordExport?.(res.fileName, 'PDF_COMPLETE', res.byteSize);
               }}
-              className="px-3.5 py-1.5 border border-slate-300 bg-white hover:bg-slate-100 rounded font-medium inline-flex items-center gap-1.5"
+              className="px-3 py-1.5 border border-[#94A3B8] bg-white hover:bg-slate-100 rounded-[2px] font-medium inline-flex items-center gap-1.5"
             >
               <FileText className="w-3.5 h-3.5 text-[#0052A5]" />
-              Export PDF Report
+              Full Engineering PDF
             </button>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="px-4 py-1.5 bg-slate-900 text-white rounded font-medium"
+            className="px-4 py-1.5 border border-[#94A3B8] bg-white hover:bg-slate-100 text-slate-900 rounded-[2px] font-medium"
           >
             Close
           </button>

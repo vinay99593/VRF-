@@ -9,7 +9,7 @@
 
   body {
     font-family: var(--font-sans);
-    background-color: #f8fafc;
+    background-color: #eceef2;
     color: #0f172a;
     -webkit-font-smoothing: antialiased;
   }
@@ -25,21 +25,21 @@
 
 /* Custom crisp engineering scrollbars */
 ::-webkit-scrollbar {
-  width: 7px;
-  height: 7px;
+  width: 9px;
+  height: 9px;
 }
 
 ::-webkit-scrollbar-track {
-  background: #f1f5f9;
+  background: #e2e8f0;
 }
 
 ::-webkit-scrollbar-thumb {
-  background: #cbd5e1;
-  border-radius: 4px;
+  background: #94a3b8;
+  border-radius: 2px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: #94a3b8;
+  background: #64748b;
 }
 
 @media print {
@@ -66,30 +66,3 @@
     display: none !important;
   }
 }
-
-
-@media print {
-  body * {
-    visibility: hidden !important;
-  }
-  #vrf-print-sheet,
-  #vrf-print-sheet * {
-    visibility: visible !important;
-  }
-  #vrf-print-sheet {
-    position: fixed !important;
-    inset: 0 !important;
-    width: 100% !important;
-    height: auto !important;
-    margin: 0 !important;
-    padding: 12px !important;
-    background: #ffffff !important;
-    border: none !important;
-    box-shadow: none !important;
-    z-index: 9999 !important;
-  }
-  .no-print {
-    display: none !important;
-  }
-}
-

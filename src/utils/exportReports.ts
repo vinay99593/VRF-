@@ -30,21 +30,96 @@ export function exportProjectJsonBackup(project: VrfProject): { fileName: string
   return { fileName, byteSize };
 }
 
-export function buildSldSvgString(project: VrfProject, systemId?: string): string {
+export interface DrawingBounds {
+  minX: number;
+  minY: number;
+  maxX: number;
+  maxY: number;
+}
+
+export function computeDrawingContentBounds(
+  project: VrfProject,
+  systemId?: string
+): DrawingBounds {
+  const targetSysId = systemId && systemId !== 'ALL' ? systemId : project.systems[0]?.id || 'SYS-1';
+  const items = project.equipment.filter(
+    (e) => e.inSld && (systemId === 'ALL' || !systemId || e.systemId === targetSysId)
+  );
+  const pipes = project.pipes.filter(
+    (p) => systemId === 'ALL' || !systemId || p.systemId === targetSysId
+  );
+  const annotations = project.annotations.filter(
+    (a) => systemId === 'ALL' || !systemId || a.systemId === targetSysId
+  );
+
+  if (items.length === 0 && annotations.length === 0) {
+    return { minX: 0, minY: 0, maxX: 1400, maxY: 750 };
+  }
+
+  let minX = Infinity;
+  let minY = Infinity;
+  let maxX = -Infinity;
+  let maxY = -Infinity;
+
+  for (const it of items) {
+    minX = Math.min(minX, it.sldX);
+    minY = Math.min(minY, it.sldY);
+    maxX = Math.max(maxX, it.sldX + 130);
+    maxY = Math.max(maxY, it.sldY + 60);
+  }
+  for (const pipe of pipes) {
+    for (const wp of pipe.waypoints || []) {
+      minX = Math.min(minX, wp.x - 40);
+      minY = Math.min(minY, wp.y - 40);
+      maxX = Math.max(maxX, wp.x + 40);
+      maxY = Math.max(maxY, wp.y + 40);
+    }
+  }
+  for (const ann of annotations) {
+    minX = Math.min(minX, ann.x - 20);
+    minY = Math.min(minY, ann.y - 20);
+    maxX = Math.max(maxX, (ann.x2 ?? ann.x) + 120);
+    maxY = Math.max(maxY, (ann.y2 ?? ann.y) + 30);
+  }
+
+  const pad = 60;
+  minX = Math.floor(minX - pad);
+  minY = Math.floor(minY - pad);
+  maxX = Math.ceil(Math.max(maxX + pad, minX + 1100));
+  maxY = Math.ceil(Math.max(maxY + pad, minY + 620));
+  return { minX, minY, maxX, maxY };
+}
+
+export function getTiledPageGrid(
+  bounds: DrawingBounds,
+  sheetSize: 'A4' | 'A3' | 'A2' = 'A3'
+): { cols: number; rows: number; totalPages: number; tileW: number; tileH: number } {
+  const tileW = sheetSize === 'A2' ? 1600 : sheetSize === 'A4' ? 1080 : 1320;
+  const tileH = sheetSize === 'A2' ? 1020 : sheetSize === 'A4' ? 660 : 800;
+  const w = Math.max(100, bounds.maxX - bounds.minX);
+  const h = Math.max(100, bounds.maxY - bounds.minY);
+  const cols = Math.max(1, Math.ceil(w / tileW));
+  const rows = Math.max(1, Math.ceil(h / tileH));
+  return { cols, rows, totalPages: cols * rows, tileW, tileH };
+}
+
+export function buildSldSvgString(
+  project: VrfProject,
+  systemId?: string,
+  areaBounds?: DrawingBounds | null
+): string {
   const targetSysId = systemId && systemId !== 'ALL' ? systemId : project.systems[0]?.id || 'SYS-1';
   const sys = project.systems.find((s) => s.id === targetSysId) || project.systems[0];
   const items = project.equipment.filter((e) => e.inSld && (systemId === 'ALL' || e.systemId === targetSysId));
   const pipes = project.pipes.filter((p) => systemId === 'ALL' || p.systemId === targetSysId);
+  const annotations = project.annotations.filter((a) => systemId === 'ALL' || a.systemId === targetSysId);
 
-  const dims =
-    project.drawingSettings.sheetSize === 'A2'
-      ? { w: 1680, h: 1188 }
-      : project.drawingSettings.sheetSize === 'A4'
-      ? { w: 1122, h: 794 }
-      : { w: 1400, h: 990 };
+  const bounds = areaBounds || computeDrawingContentBounds(project, systemId);
+  const contentW = Math.max(400, bounds.maxX - bounds.minX);
+  const contentH = Math.max(260, bounds.maxY - bounds.minY);
 
-  const width = project.drawingSettings.orientation === 'portrait' ? dims.h : dims.w;
-  const height = project.drawingSettings.orientation === 'portrait' ? dims.w : dims.h;
+  const width = contentW + 48;
+  const height = contentH + 148;
 
   const esc = (s: string) =>
     String(s || '')
@@ -57,68 +132,100 @@ export function buildSldSvgString(project: VrfProject, systemId?: string): strin
       const from = items.find((i) => i.equipmentId === pipe.fromEquipmentId && i.systemId === pipe.systemId);
       const to = items.find((i) => i.equipmentId === pipe.toEquipmentId && i.systemId === pipe.systemId);
       if (!from || !to) return '';
-      const x1 = from.sldX + 60;
-      const y1 = from.sldY + 85;
-      const x2 = to.sldX + 60;
-      const y2 = to.sldY + 85;
-      const mx = (x1 + x2) / 2;
-      const my = (y1 + y2) / 2;
+      const x1 = from.sldX + 62;
+      const y1 = from.sldY + 27;
+      const x2 = to.sldX + 62;
+      const y2 = to.sldY + 27;
+      const pts =
+        pipe.waypoints && pipe.waypoints.length > 0
+          ? [{ x: x1, y: y1 }, ...pipe.waypoints, { x: x2, y: y2 }]
+          : [
+              { x: x1, y: y1 },
+              { x: (x1 + x2) / 2, y: y1 },
+              { x: (x1 + x2) / 2, y: y2 },
+              { x: x2, y: y2 },
+            ];
+      const d = pts.map((p, idx) => `${idx === 0 ? 'M' : 'L'} ${p.x} ${p.y}`).join(' ');
+      const midPt = pts[Math.floor(pts.length / 2)];
       const color = pipe.pipeType === 'Oil Equalising' ? '#D97706' : '#0052A5';
       const elb = pipe.elbowCount ? ` ${pipe.elbowCount}E` : '';
       const dir = pipe.branchDirection ? ` ${pipe.branchDirection === 'Right' ? 'R' : 'L'}` : '';
       const label = `ø${pipe.diameterMm}/${pipe.gasDiameterMm} ${pipe.lengthM}m${elb}${dir}`;
-      return `<path d="M ${x1} ${y1} L ${mx} ${y1} L ${mx} ${y2} L ${x2} ${y2}" fill="none" stroke="${color}" stroke-width="2" />
-      <rect x="${mx - 50}" y="${my - 8}" width="100" height="14" fill="#ffffff" stroke="#cbd5e1" rx="2"/>
-      <text x="${mx}" y="${my + 2}" font-family="monospace" font-size="8.5" text-anchor="middle" fill="#0f172a">${esc(label)}</text>`;
+      return `<path d="${d}" fill="none" stroke="${color}" stroke-width="2" />
+      <rect x="${midPt.x - 52}" y="${midPt.y - 9}" width="104" height="15" fill="#ffffff" stroke="#cbd5e1" rx="2"/>
+      <text x="${midPt.x}" y="${midPt.y + 2}" font-family="monospace" font-size="8.5" text-anchor="middle" fill="#0f172a">${esc(label)}</text>`;
+    })
+    .join('\n');
+
+  const annSvg = annotations
+    .map((ann) => {
+      if (ann.kind === 'dimension' && ann.x2 !== undefined && ann.y2 !== undefined) {
+        const mx = (ann.x + ann.x2) / 2;
+        const my = (ann.y + ann.y2) / 2;
+        return `<line x1="${ann.x}" y1="${ann.y}" x2="${ann.x2}" y2="${ann.y2}" stroke="#0F172A" stroke-width="1.2" stroke-dasharray="3 2"/>
+        <rect x="${mx - 42}" y="${my - 8}" width="84" height="15" fill="#FEF9C3" stroke="#CA8A04"/>
+        <text x="${mx}" y="${my + 3}" font-family="sans-serif" font-size="9" text-anchor="middle" fill="#713F12">${esc(ann.text)}</text>`;
+      }
+      return `<text x="${ann.x}" y="${ann.y}" font-family="sans-serif" font-size="11" font-weight="bold" fill="#0B2C52">${esc(ann.text)}</text>`;
     })
     .join('\n');
 
   const nodesSvg = items
     .map((item) => {
       const x = item.sldX;
-      const y = item.sldY + 60;
+      const y = item.sldY;
       const fill = item.category === 'OUTDOOR_UNIT' ? '#EFF6FF' : '#FFFFFF';
       const cap =
         item.capacityKw > 0
           ? formatCapacity(item.capacityKw, project.uom.capacity)
           : item.type;
       return `<g transform="translate(${x}, ${y})">
-        <rect width="120" height="50" rx="3" fill="${fill}" stroke="#0B2C52" stroke-width="1.5"/>
+        <rect width="124" height="54" rx="2" fill="${fill}" stroke="#0B2C52" stroke-width="1.5"/>
         <text x="8" y="15" font-family="monospace" font-size="10" font-weight="bold" fill="#0f172a">${esc(item.equipmentId)}</text>
         <text x="8" y="29" font-family="sans-serif" font-size="10" fill="#1e293b">${esc(item.modelNumber)}</text>
-        <text x="8" y="42" font-family="sans-serif" font-size="9" fill="#475569">${esc(cap)}</text>
+        <text x="8" y="43" font-family="sans-serif" font-size="9" fill="#475569">${esc(cap)} · ${esc(item.floor)}</text>
       </g>`;
     })
     .join('\n');
 
   return `<?xml version="1.0" encoding="UTF-8"?>
 <svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">
+  <defs>
+    <clipPath id="vrf-area-clip">
+      <rect x="${bounds.minX}" y="${bounds.minY}" width="${contentW}" height="${contentH}" />
+    </clipPath>
+  </defs>
   <rect width="100%" height="100%" fill="#ffffff"/>
   <rect x="20" y="20" width="${width - 40}" height="${height - 40}" fill="none" stroke="#0B2C52" stroke-width="2"/>
-  <rect x="20" y="20" width="${width - 40}" height="46" fill="#0B2C52"/>
-  <text x="36" y="48" font-family="sans-serif" font-size="15" font-weight="bold" fill="#ffffff">BLUE STAR VRF VS — REFRIGERANT PIPING DIAGRAM (${esc(project.drawingSettings.sheetSize)} ${esc(project.drawingSettings.orientation.toUpperCase())})</text>
-  ${pipeSvg}
-  ${nodesSvg}
+  <rect x="20" y="20" width="${width - 40}" height="44" fill="#0B2C52"/>
+  <text x="36" y="47" font-family="sans-serif" font-size="15" font-weight="bold" fill="#ffffff">BLUE STAR VRF VS — REFRIGERANT PIPING DIAGRAM (${esc(project.drawingSettings.sheetSize)} ${esc(project.drawingSettings.orientation.toUpperCase())})</text>
+  <g transform="translate(${24 - bounds.minX}, ${74 - bounds.minY})" clip-path="url(#vrf-area-clip)">
+    ${pipeSvg}
+    ${annSvg}
+    ${nodesSvg}
+  </g>
   <rect x="20" y="${height - 76}" width="${width - 40}" height="56" fill="#f8fafc" stroke="#0B2C52" stroke-width="1.5"/>
   <text x="34" y="${height - 52}" font-family="sans-serif" font-size="11" font-weight="bold" fill="#0f172a">Project: ${esc(project.details.projectName)} | Discharge: ${esc(project.details.dischargeType)} | City: ${esc(project.details.customer.city || project.details.bsl.city)}</text>
   <text x="34" y="${height - 34}" font-family="sans-serif" font-size="10" fill="#334155">System ${sys?.systemNumber ?? 1} (${esc(sys?.systemMode ?? 'Cooling Only')}) | Date: ${esc(project.details.date)} | Engineer: ${esc(project.details.bsl.engineerName)}</text>
-  <text x="${width - 34}" y="${height - 42}" font-family="sans-serif" font-size="10" text-anchor="end" fill="#475569">Notes: ${esc(project.details.designCondition.refrigerantType)} | Copper Piping Type L/ACR</text>
+  <text x="${width - 34}" y="${height - 42}" font-family="sans-serif" font-size="10" text-anchor="end" fill="#475569">Bounds: ${bounds.minX},${bounds.minY} → ${bounds.maxX},${bounds.maxY} | ${esc(project.details.designCondition.refrigerantType)}</text>
 </svg>`;
 }
 
-export function exportDrawingSvg(project: VrfProject, systemId?: string): { fileName: string; byteSize: number } {
-  const svg = buildSldSvgString(project, systemId);
+export function exportDrawingSvg(
+  project: VrfProject,
+  systemId?: string,
+  areaBounds?: DrawingBounds | null
+): { fileName: string; byteSize: number } {
+  const svg = buildSldSvgString(project, systemId, areaBounds);
   const blob = new Blob([svg], { type: 'image/svg+xml;charset=utf-8' });
   const fileName = `${safeFileName(project)}_sld_diagram.svg`;
   const byteSize = triggerDownload(blob, fileName);
   return { fileName, byteSize };
 }
 
-export async function exportDrawingPng(project: VrfProject, systemId?: string): Promise<{ fileName: string; byteSize: number }> {
-  const svg = buildSldSvgString(project, systemId);
+async function renderSvgToCanvas(svg: string, scale = 1.5): Promise<HTMLCanvasElement> {
   const svgBlob = new Blob([svg], { type: 'image/svg+xml;charset=utf-8' });
   const url = URL.createObjectURL(svgBlob);
-
   try {
     const img = await new Promise<HTMLImageElement>((resolve, reject) => {
       const image = new Image();
@@ -126,24 +233,135 @@ export async function exportDrawingPng(project: VrfProject, systemId?: string): 
       image.onerror = reject;
       image.src = url;
     });
+    const maxDim = 4800;
+    const effScale = Math.min(scale, maxDim / Math.max(img.width, img.height, 1));
     const canvas = document.createElement('canvas');
-    canvas.width = img.width;
-    canvas.height = img.height;
+    canvas.width = Math.max(1, Math.round(img.width * effScale));
+    canvas.height = Math.max(1, Math.round(img.height * effScale));
     const ctx = canvas.getContext('2d');
     if (ctx) {
       ctx.fillStyle = '#ffffff';
       ctx.fillRect(0, 0, canvas.width, canvas.height);
-      ctx.drawImage(img, 0, 0);
+      ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
     }
-    const pngBlob = await new Promise<Blob>((resolve) =>
-      canvas.toBlob((b) => resolve(b || new Blob()), 'image/png')
-    );
-    const fileName = `${safeFileName(project)}_sld_diagram.png`;
-    const byteSize = triggerDownload(pngBlob, fileName);
-    return { fileName, byteSize };
+    return canvas;
   } finally {
     URL.revokeObjectURL(url);
   }
+}
+
+export async function exportDrawingPng(
+  project: VrfProject,
+  systemId?: string,
+  areaBounds?: DrawingBounds | null
+): Promise<{ fileName: string; byteSize: number }> {
+  const svg = buildSldSvgString(project, systemId, areaBounds);
+  const canvas = await renderSvgToCanvas(svg, 1.5);
+  const pngBlob = await new Promise<Blob>((resolve) =>
+    canvas.toBlob((b) => resolve(b || new Blob()), 'image/png')
+  );
+  const fileName = `${safeFileName(project)}_sld_diagram.png`;
+  const byteSize = triggerDownload(pngBlob, fileName);
+  return { fileName, byteSize };
+}
+
+/**
+ * Exports either a Single-Page Fit PDF or an Automatically Tiled Multi-Page PDF
+ * covering the full expandable drawing or a user-selected area bounding box.
+ */
+export async function exportDrawingPdfTiled(
+  project: VrfProject,
+  summary: VerificationSummary,
+  options: {
+    systemId?: string;
+    mode: 'fit' | 'tiled';
+    areaBounds?: DrawingBounds | null;
+  }
+): Promise<{ fileName: string; byteSize: number; pages: number }> {
+  const bounds = options.areaBounds || computeDrawingContentBounds(project, options.systemId);
+  const sheetFmt = project.drawingSettings.sheetSize === 'A2' ? 'a3' : project.drawingSettings.sheetSize.toLowerCase() as 'a4' | 'a3';
+  const orientation = project.drawingSettings.orientation === 'portrait' ? 'portrait' : 'landscape';
+  const doc = new jsPDF({ orientation, unit: 'pt', format: sheetFmt });
+  const pageW = doc.internal.pageSize.getWidth();
+  const pageH = doc.internal.pageSize.getHeight();
+  const margin = 24;
+  const headerH = 38;
+  const footerH = 32;
+  const drawAreaW = pageW - margin * 2;
+  const drawAreaH = pageH - margin * 2 - headerH - footerH;
+
+  const drawFrame = (pageNum: number, totalPages: number, subtitle: string) => {
+    doc.setDrawColor(11, 44, 82);
+    doc.setLineWidth(1.2);
+    doc.rect(margin, margin, pageW - margin * 2, pageH - margin * 2);
+    doc.setFillColor(11, 44, 82);
+    doc.rect(margin, margin, pageW - margin * 2, headerH, 'F');
+    doc.setTextColor(255, 255, 255);
+    doc.setFontSize(11);
+    doc.text(`BLUE STAR VRF VS — ${project.details.projectName || 'VRF Drawing'}`, margin + 12, margin + 16);
+    doc.setFontSize(8.5);
+    doc.text(subtitle, margin + 12, margin + 30);
+
+    doc.setFillColor(244, 246, 250);
+    doc.rect(margin, pageH - margin - footerH, pageW - margin * 2, footerH, 'F');
+    doc.setDrawColor(148, 163, 184);
+    doc.line(margin, pageH - margin - footerH, pageW - margin, pageH - margin - footerH);
+    doc.setTextColor(15, 23, 42);
+    doc.setFontSize(8.5);
+    doc.text(
+      `Discharge: ${project.details.dischargeType} | Engineer: ${project.details.bsl.engineerName || '-'} | Qty Match: ${summary.quantityAccuracyPct.toFixed(1)}%`,
+      margin + 10,
+      pageH - margin - 13
+    );
+    doc.text(`Page ${pageNum} of ${totalPages}`, pageW - margin - 10, pageH - margin - 13, { align: 'right' });
+  };
+
+  if (options.mode === 'fit') {
+    const svg = buildSldSvgString(project, options.systemId, bounds);
+    const canvas = await renderSvgToCanvas(svg, 1.5);
+    const ratio = Math.min(drawAreaW / canvas.width, drawAreaH / canvas.height);
+    const imgW = canvas.width * ratio;
+    const imgH = canvas.height * ratio;
+    const imgX = margin + (drawAreaW - imgW) / 2;
+    const imgY = margin + headerH + (drawAreaH - imgH) / 2;
+    drawFrame(1, 1, `Full View (${bounds.minX},${bounds.minY} to ${bounds.maxX},${bounds.maxY}) · Fit to Sheet`);
+    doc.addImage(canvas.toDataURL('image/png'), 'PNG', imgX, imgY, imgW, imgH);
+    const fileName = `${safeFileName(project)}_drawing_sheet.pdf`;
+    const byteSize = triggerDownload(doc.output('blob'), fileName);
+    return { fileName, byteSize, pages: 1 };
+  }
+
+  const grid = getTiledPageGrid(bounds, project.drawingSettings.sheetSize);
+  let pageIdx = 0;
+  for (let r = 0; r < grid.rows; r += 1) {
+    for (let c = 0; c < grid.cols; c += 1) {
+      pageIdx += 1;
+      if (pageIdx > 1) doc.addPage(sheetFmt, orientation);
+      const tileBounds: DrawingBounds = {
+        minX: bounds.minX + c * grid.tileW,
+        minY: bounds.minY + r * grid.tileH,
+        maxX: Math.min(bounds.maxX, bounds.minX + (c + 1) * grid.tileW),
+        maxY: Math.min(bounds.maxY, bounds.minY + (r + 1) * grid.tileH),
+      };
+      const tileSvg = buildSldSvgString(project, options.systemId, tileBounds);
+      const tileCanvas = await renderSvgToCanvas(tileSvg, 1.4);
+      const ratio = Math.min(drawAreaW / tileCanvas.width, drawAreaH / tileCanvas.height);
+      const imgW = tileCanvas.width * ratio;
+      const imgH = tileCanvas.height * ratio;
+      const imgX = margin + (drawAreaW - imgW) / 2;
+      const imgY = margin + headerH + (drawAreaH - imgH) / 2;
+      drawFrame(
+        pageIdx,
+        grid.totalPages,
+        `Tile Row ${r + 1}/${grid.rows}, Col ${c + 1}/${grid.cols} (${tileBounds.minX},${tileBounds.minY} → ${tileBounds.maxX},${tileBounds.maxY})`
+      );
+      doc.addImage(tileCanvas.toDataURL('image/png'), 'PNG', imgX, imgY, imgW, imgH);
+    }
+  }
+
+  const fileName = `${safeFileName(project)}_drawing_tiled_${grid.totalPages}p.pdf`;
+  const byteSize = triggerDownload(doc.output('blob'), fileName);
+  return { fileName, byteSize, pages: grid.totalPages };
 }
 
 /**
@@ -160,6 +378,9 @@ export function exportDrawingDxf(project: VrfProject, systemId?: string): { file
   const annotations = project.annotations.filter(
     (a) => !systemId || systemId === 'ALL' || a.systemId === systemId
   );
+  const bounds = computeDrawingContentBounds(project, systemId);
+  const frameW = Math.max(1400, bounds.maxX - bounds.minX);
+  const frameH = Math.max(750, bounds.maxY - bounds.minY);
 
   const lines: string[] = [
     '0', 'SECTION',
@@ -199,11 +420,11 @@ export function exportDrawingDxf(project: VrfProject, systemId?: string): { file
     lines.push('0', 'TEXT', '8', layer, '10', String(x), '20', String(-y), '40', String(h), '1', text);
   };
 
-  // Drawing sheet frame & title block
-  addRect('VRF_BORDER', 0, 0, 1400, 750);
-  addRect('VRF_BORDER', 0, 690, 1400, 60);
-  addText('VRF_TEXT', 20, 715, 10, `BLUE STAR VRF VS - ${project.details.projectName} (${project.details.date})`);
-  addText('VRF_TEXT', 20, 735, 8, `Customer: ${project.details.customer.name || '-'} | Engineer: ${project.details.bsl.engineerName || '-'}`);
+  // Dynamic drawing sheet frame & title block covering expanded bounds
+  addRect('VRF_BORDER', bounds.minX, bounds.minY, frameW, frameH + 65);
+  addRect('VRF_BORDER', bounds.minX, bounds.minY + frameH, frameW, 65);
+  addText('VRF_TEXT', bounds.minX + 20, bounds.minY + frameH + 25, 10, `BLUE STAR VRF VS - ${project.details.projectName} (${project.details.date})`);
+  addText('VRF_TEXT', bounds.minX + 20, bounds.minY + frameH + 45, 8, `Customer: ${project.details.customer.name || '-'} | Engineer: ${project.details.bsl.engineerName || '-'}`);
 
   for (const item of items) {
     const x = item.sldX;
