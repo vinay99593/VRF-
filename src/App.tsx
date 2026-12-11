@@ -1810,31 +1810,31 @@ export default function App() {
 
   return (
     <div className="min-h-screen bg-[#ECEEF2] text-slate-900 flex flex-col">
-      {/* Top Title Bar (Matching VRF VS ver 1.2 Desktop Header) */}
-      <header className="bg-white border-b border-[#94A3B8] sticky top-0 z-30">
-        <div className="w-full px-3 h-10 flex items-center justify-between gap-4">
-          <div className="flex items-center gap-2.5 shrink-0 min-w-0">
+      {/* Top Desktop Title Strip (Blue Star VRF VS ver 1.2) */}
+      <header className="bg-[#001B6B] text-white border-b border-[#00124A] sticky top-0 z-30">
+        <div className="w-full px-3 h-9 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2 shrink-0 min-w-0">
             <a
               href="#top"
               onClick={(e) => {
                 e.preventDefault();
                 setActiveTab('designer');
               }}
-              className="text-sm font-bold tracking-tight text-[#001B6B] whitespace-nowrap"
+              className="text-xs sm:text-[13px] font-bold tracking-tight text-white whitespace-nowrap"
             >
-              BLUE STAR <span className="text-[#0052A5]">VRF VS ver {project.version}</span>
+              BLUE STAR <span className="text-amber-300">VRF VS ver {project.version}</span>
             </a>
-            <span className="hidden xl:inline text-xs text-slate-600 truncate max-w-[320px]">
-              : Project Name: <strong className="text-slate-900">{project.details.projectName || '—'}</strong> — System No:{' '}
-              <strong className="text-slate-900">
+            <span className="hidden xl:inline text-[11px] text-sky-100 truncate max-w-[340px]">
+              : Project Name: <strong className="text-white">{project.details.projectName || '—'}</strong> — System No:{' '}
+              <strong className="text-white">
                 {activeSystemObj ? activeSystemObj.systemNumber : `All (${project.systems.length})`}
               </strong>
             </span>
           </div>
 
-          <nav className="hidden md:flex items-center gap-4 text-xs font-medium text-slate-700">
+          <nav className="hidden md:flex items-end self-end gap-0.5 text-[11.5px] font-medium pt-1">
             {[
-              { id: 'designer', label: 'SLD & Floor Layout' },
+              { id: 'designer', label: 'Drawing Sheet' },
               { id: 'dashboard', label: 'Accuracy Dashboard' },
               { id: 'schedule', label: 'Equipment Schedule' },
               { id: 'capacity', label: 'Capacity & Piping' },
@@ -1844,10 +1844,10 @@ export default function App() {
                 key={item.id}
                 type="button"
                 onClick={() => setActiveTab(item.id as ActiveTab)}
-                className={`py-2 transition-colors whitespace-nowrap shrink-0 border-b-2 ${
+                className={`px-3 py-1 transition-colors whitespace-nowrap shrink-0 rounded-t-[2px] border border-b-0 ${
                   activeTab === item.id
-                    ? 'text-[#001B6B] border-[#001B6B] font-semibold'
-                    : 'border-transparent hover:text-slate-900 hover:border-slate-300'
+                    ? 'bg-[#DDE2E9] text-[#001B6B] border-[#94A3B8] font-semibold'
+                    : 'bg-[#0B2C52] text-sky-100 border-[#1E3A8A] hover:bg-[#143D73] hover:text-white'
                 }`}
               >
                 {item.label}
@@ -1855,15 +1855,15 @@ export default function App() {
             ))}
           </nav>
 
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex items-center gap-1.5 shrink-0">
             {user ? (
               <button
                 type="button"
                 onClick={() => void logOut()}
                 title={user.email || 'Signed in'}
-                className="px-2.5 py-1 text-xs font-medium border border-[#94A3B8] hover:bg-slate-100 text-slate-800 rounded-[2px] inline-flex items-center gap-1.5"
+                className="px-2 py-1 text-[11px] font-medium border border-white/25 bg-white/10 hover:bg-white/20 text-white rounded-[2px] inline-flex items-center gap-1.5"
               >
-                <LogOut className="w-3.5 h-3.5 text-slate-500" />
+                <LogOut className="w-3 h-3 text-sky-200" />
                 <span className="hidden sm:inline max-w-[110px] truncate">
                   {user.displayName || user.email}
                 </span>
@@ -1872,9 +1872,9 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => void signInWithGoogle()}
-                className="px-2.5 py-1 text-xs font-medium border border-[#94A3B8] hover:bg-slate-100 text-slate-800 rounded-[2px] inline-flex items-center gap-1.5 whitespace-nowrap"
+                className="px-2 py-1 text-[11px] font-medium border border-white/25 bg-white/10 hover:bg-white/20 text-white rounded-[2px] inline-flex items-center gap-1.5 whitespace-nowrap"
               >
-                <LogIn className="w-3.5 h-3.5 text-[#0052A5]" />
+                <LogIn className="w-3 h-3 text-amber-300" />
                 Sign In
               </button>
             )}
@@ -1882,39 +1882,43 @@ export default function App() {
             <button
               type="button"
               onClick={() => setShowFinalExportModal(true)}
-              className="px-3 py-1 text-xs font-medium bg-[#001B6B] hover:bg-[#0B2C52] text-white rounded-[2px] inline-flex items-center gap-1.5 whitespace-nowrap"
+              className="px-2.5 py-1 text-[11px] font-semibold bg-amber-400 hover:bg-amber-300 text-slate-950 border border-amber-500 rounded-[2px] inline-flex items-center gap-1 whitespace-nowrap"
             >
-              <FileDown className="w-3.5 h-3.5" />
+              <FileDown className="w-3 h-3" />
               Export Hub
             </button>
           </div>
         </div>
       </header>
 
-      {/* Desktop Engineering Menu Bar (File | Project | Drawing | Products | Settings | Utilities | View Output | User Manual) */}
+      {/* Desktop Engineering Menu Bar (File | Project | Drawing | Products | Settings | Re-Calculate | View Output | Utilities | User Manual) */}
       <div ref={menuContainerRef} className="bg-[#DDE2E9] border-b border-[#94A3B8]">
-        <div className="w-full px-3 py-1 flex flex-wrap items-center justify-between gap-2">
-          <div className="flex flex-wrap items-center gap-1 text-xs">
+        <div className="w-full px-2.5 py-1 flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center gap-0.5 text-[11.5px]">
             {/* FILE MENU */}
             <div className="relative">
               <button
                 type="button"
                 onClick={() => setOpenMenu(openMenu === 'file' ? null : 'file')}
-                className="px-2 py-1 rounded-[2px] border border-transparent hover:border-[#94A3B8] hover:bg-white text-slate-900 font-medium inline-flex items-center gap-1 whitespace-nowrap"
+                className={`px-2 py-1 rounded-[2px] border inline-flex items-center gap-1 whitespace-nowrap font-medium ${
+                  openMenu === 'file'
+                    ? 'bg-[#001B6B] text-white border-[#001B6B]'
+                    : 'border-transparent hover:border-[#94A3B8] hover:bg-[#ECEEF2] text-slate-900'
+                }`}
               >
-                <FolderOpen className="w-3.5 h-3.5 text-[#001B6B]" />
+                <FolderOpen className="w-3.5 h-3.5" />
                 File
-                <ChevronDown className="w-3 h-3 text-slate-500" />
+                <ChevronDown className="w-3 h-3 opacity-70" />
               </button>
               {openMenu === 'file' && (
-                <div className="absolute left-0 mt-1 w-64 bg-white border border-slate-200 rounded-md shadow-lg py-1 z-40">
+                <div className="absolute left-0 mt-0.5 w-64 bg-[#F8FAFC] border border-[#64748B] rounded-[2px] shadow-md py-0.5 z-40">
                   <button
                     type="button"
                     onClick={() => {
                       setShowNewProjectWizard(true);
                       setOpenMenu(null);
                     }}
-                    className="w-full text-left px-3 py-1.5 hover:bg-blue-50 text-[#0B2C52] font-semibold"
+                    className="w-full text-left px-3 py-1.5 hover:bg-[#001B6B] hover:text-white text-[#001B6B] font-semibold"
                   >
                     New Project Wizard...
                   </button>
@@ -1930,7 +1934,7 @@ export default function App() {
                       setActiveTab('designer');
                       notify('Created blank manual VRF project.');
                     }}
-                    className="w-full text-left px-3 py-1.5 hover:bg-slate-50 text-slate-800"
+                    className="w-full text-left px-3 py-1.5 hover:bg-[#001B6B] hover:text-white text-slate-800"
                   >
                     Quick Blank Project
                   </button>
@@ -1940,44 +1944,44 @@ export default function App() {
                       setShowOpenProjectsModal(true);
                       setOpenMenu(null);
                     }}
-                    className="w-full text-left px-3 py-1.5 hover:bg-slate-50 text-slate-800 flex justify-between"
+                    className="w-full text-left px-3 py-1.5 hover:bg-[#001B6B] hover:text-white text-slate-800 flex justify-between"
                   >
                     <span>Open Project...</span>
-                    <span className="text-slate-400 font-mono text-[10px]">Ctrl+O</span>
+                    <span className="opacity-70 font-mono text-[10px]">Ctrl+O</span>
                   </button>
-                  <div className="my-1 border-t border-slate-100" />
+                  <div className="my-0.5 border-t border-[#CBD5E1]" />
                   <button
                     type="button"
                     onClick={handleNewSystem}
-                    className="w-full text-left px-3 py-1.5 hover:bg-slate-50 text-slate-800"
+                    className="w-full text-left px-3 py-1.5 hover:bg-[#001B6B] hover:text-white text-slate-800"
                   >
                     New System
                   </button>
                   <button
                     type="button"
                     onClick={handleCopyCurrentSystem}
-                    className="w-full text-left px-3 py-1.5 hover:bg-slate-50 text-slate-800"
+                    className="w-full text-left px-3 py-1.5 hover:bg-[#001B6B] hover:text-white text-slate-800"
                   >
                     Copy System
                   </button>
                   <button
                     type="button"
                     onClick={handleDeleteCurrentSystem}
-                    className="w-full text-left px-3 py-1.5 hover:bg-red-50 text-red-700"
+                    className="w-full text-left px-3 py-1.5 hover:bg-red-700 hover:text-white text-red-700"
                   >
                     Delete System
                   </button>
-                  <div className="my-1 border-t border-slate-100" />
+                  <div className="my-0.5 border-t border-[#CBD5E1]" />
                   <button
                     type="button"
                     onClick={() => {
                       void saveProjectToCloud(project, false);
                       setOpenMenu(null);
                     }}
-                    className="w-full text-left px-3 py-1.5 hover:bg-slate-50 text-slate-800 flex justify-between"
+                    className="w-full text-left px-3 py-1.5 hover:bg-[#001B6B] hover:text-white text-slate-800 flex justify-between"
                   >
                     <span>Save</span>
-                    <span className="text-slate-400 font-mono text-[10px]">Ctrl+S</span>
+                    <span className="opacity-70 font-mono text-[10px]">Ctrl+S</span>
                   </button>
                   <button
                     type="button"
@@ -1993,7 +1997,7 @@ export default function App() {
                       void saveProjectToCloud(copyProj, false);
                       setOpenMenu(null);
                     }}
-                    className="w-full text-left px-3 py-1.5 hover:bg-slate-50 text-slate-800"
+                    className="w-full text-left px-3 py-1.5 hover:bg-[#001B6B] hover:text-white text-slate-800"
                   >
                     Save As...
                   </button>
@@ -2003,10 +2007,10 @@ export default function App() {
                       setShowPrintModal(true);
                       setOpenMenu(null);
                     }}
-                    className="w-full text-left px-3 py-1.5 hover:bg-slate-50 text-slate-800 flex items-center justify-between"
+                    className="w-full text-left px-3 py-1.5 hover:bg-[#001B6B] hover:text-white text-slate-800 flex items-center justify-between"
                   >
                     <span>Print Drawing...</span>
-                    <Printer className="w-3.5 h-3.5 text-[#0052A5]" />
+                    <Printer className="w-3.5 h-3.5 opacity-80" />
                   </button>
                   <button
                     type="button"
@@ -2017,18 +2021,18 @@ export default function App() {
                       setOpenMenu(null);
                       notify('Closed active project.');
                     }}
-                    className="w-full text-left px-3 py-1.5 hover:bg-slate-50 text-slate-800"
+                    className="w-full text-left px-3 py-1.5 hover:bg-[#001B6B] hover:text-white text-slate-800"
                   >
                     Close Project
                   </button>
-                  <div className="my-1 border-t border-slate-100" />
+                  <div className="my-0.5 border-t border-[#CBD5E1]" />
                   <button
                     type="button"
                     onClick={() => {
                       setShowDetailsModal(true);
                       setOpenMenu(null);
                     }}
-                    className="w-full text-left px-3 py-1.5 hover:bg-slate-50 text-slate-800"
+                    className="w-full text-left px-3 py-1.5 hover:bg-[#001B6B] hover:text-white text-slate-800"
                   >
                     Project Settings
                   </button>
@@ -2040,7 +2044,7 @@ export default function App() {
                       setActiveTab('designer');
                       notify('Exited current workspace session.');
                     }}
-                    className="w-full text-left px-3 py-1.5 hover:bg-slate-50 text-slate-600"
+                    className="w-full text-left px-3 py-1.5 hover:bg-[#001B6B] hover:text-white text-slate-600"
                   >
                     Exit Workspace
                   </button>
@@ -2053,20 +2057,24 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => setOpenMenu(openMenu === 'project' ? null : 'project')}
-                className="px-2.5 py-1.5 rounded border border-slate-200 hover:bg-slate-50 text-slate-800 font-medium inline-flex items-center gap-1 whitespace-nowrap"
+                className={`px-2 py-1 rounded-[2px] border inline-flex items-center gap-1 whitespace-nowrap font-medium ${
+                  openMenu === 'project'
+                    ? 'bg-[#001B6B] text-white border-[#001B6B]'
+                    : 'border-transparent hover:border-[#94A3B8] hover:bg-[#ECEEF2] text-slate-900'
+                }`}
               >
                 Project
-                <ChevronDown className="w-3 h-3 text-slate-400" />
+                <ChevronDown className="w-3 h-3 opacity-70" />
               </button>
               {openMenu === 'project' && (
-                <div className="absolute left-0 mt-1 w-64 bg-white border border-slate-200 rounded-md shadow-lg py-1 z-40">
+                <div className="absolute left-0 mt-0.5 w-64 bg-[#F8FAFC] border border-[#64748B] rounded-[2px] shadow-md py-0.5 z-40">
                   <button
                     type="button"
                     onClick={() => {
                       setShowDetailsModal(true);
                       setOpenMenu(null);
                     }}
-                    className="w-full text-left px-3 py-1.5 hover:bg-slate-50 text-slate-800"
+                    className="w-full text-left px-3 py-1.5 hover:bg-[#001B6B] hover:text-white text-slate-800"
                   >
                     Customer &amp; Project Details...
                   </button>
@@ -2076,7 +2084,7 @@ export default function App() {
                       setShowCapacitySelectionModal(true);
                       setOpenMenu(null);
                     }}
-                    className="w-full text-left px-3 py-1.5 hover:bg-blue-50 text-[#0B2C52] font-semibold"
+                    className="w-full text-left px-3 py-1.5 hover:bg-[#001B6B] hover:text-white text-[#001B6B] font-semibold"
                   >
                     Capacity, Pipe Sizing &amp; Refnet Selection...
                   </button>
@@ -2086,18 +2094,18 @@ export default function App() {
                       setShowDischargeModal(true);
                       setOpenMenu(null);
                     }}
-                    className="w-full text-left px-3 py-1.5 hover:bg-slate-50 text-slate-800"
+                    className="w-full text-left px-3 py-1.5 hover:bg-[#001B6B] hover:text-white text-slate-800"
                   >
                     Outdoor Unit Selection (Top / Side)...
                   </button>
-                  <div className="my-1 border-t border-slate-100" />
+                  <div className="my-0.5 border-t border-[#CBD5E1]" />
                   <button
                     type="button"
                     onClick={() => {
                       setActiveTab('dashboard');
                       setOpenMenu(null);
                     }}
-                    className="w-full text-left px-3 py-1.5 hover:bg-slate-50 text-slate-800"
+                    className="w-full text-left px-3 py-1.5 hover:bg-[#001B6B] hover:text-white text-slate-800"
                   >
                     Accuracy Verification Dashboard
                   </button>
@@ -2107,7 +2115,7 @@ export default function App() {
                       setActiveTab('capacity');
                       setOpenMenu(null);
                     }}
-                    className="w-full text-left px-3 py-1.5 hover:bg-slate-50 text-slate-800"
+                    className="w-full text-left px-3 py-1.5 hover:bg-[#001B6B] hover:text-white text-slate-800"
                   >
                     Capacity &amp; Piping Analysis
                   </button>
@@ -2120,14 +2128,18 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => setOpenMenu(openMenu === 'drawing' ? null : 'drawing')}
-                className="px-2.5 py-1.5 rounded border border-slate-200 hover:bg-slate-50 text-slate-800 font-medium inline-flex items-center gap-1 whitespace-nowrap"
+                className={`px-2 py-1 rounded-[2px] border inline-flex items-center gap-1 whitespace-nowrap font-medium ${
+                  openMenu === 'drawing'
+                    ? 'bg-[#001B6B] text-white border-[#001B6B]'
+                    : 'border-transparent hover:border-[#94A3B8] hover:bg-[#ECEEF2] text-slate-900'
+                }`}
               >
-                <Layers className="w-3.5 h-3.5 text-[#0052A5]" />
+                <Layers className="w-3.5 h-3.5" />
                 Drawing
-                <ChevronDown className="w-3 h-3 text-slate-400" />
+                <ChevronDown className="w-3 h-3 opacity-70" />
               </button>
               {openMenu === 'drawing' && (
-                <div className="absolute left-0 mt-1 w-64 bg-white border border-slate-200 rounded-md shadow-lg py-1 z-40">
+                <div className="absolute left-0 mt-0.5 w-64 bg-[#F8FAFC] border border-[#64748B] rounded-[2px] shadow-md py-0.5 z-40">
                   <button
                     type="button"
                     onClick={() => {
@@ -2135,7 +2147,7 @@ export default function App() {
                       setActiveTab('designer');
                       setOpenMenu(null);
                     }}
-                    className="w-full text-left px-3 py-1.5 hover:bg-slate-50 text-slate-800"
+                    className="w-full text-left px-3 py-1.5 hover:bg-[#001B6B] hover:text-white text-slate-800"
                   >
                     Refrigerant SLD Diagram
                   </button>
@@ -2146,7 +2158,7 @@ export default function App() {
                       setActiveTab('designer');
                       setOpenMenu(null);
                     }}
-                    className="w-full text-left px-3 py-1.5 hover:bg-slate-50 text-slate-800"
+                    className="w-full text-left px-3 py-1.5 hover:bg-[#001B6B] hover:text-white text-slate-800"
                   >
                     Floor Plan Layout
                   </button>
@@ -2156,7 +2168,7 @@ export default function App() {
                       handleAutoArrangeLayout();
                       setOpenMenu(null);
                     }}
-                    className="w-full text-left px-3 py-1.5 hover:bg-slate-50 text-slate-800"
+                    className="w-full text-left px-3 py-1.5 hover:bg-[#001B6B] hover:text-white text-slate-800"
                   >
                     Auto-Tidy SLD Node Layout
                   </button>
@@ -2166,17 +2178,17 @@ export default function App() {
                       setShowPrintModal(true);
                       setOpenMenu(null);
                     }}
-                    className="w-full text-left px-3 py-1.5 hover:bg-slate-50 text-slate-800"
+                    className="w-full text-left px-3 py-1.5 hover:bg-[#001B6B] hover:text-white text-slate-800"
                   >
                     Print Engineering Drawing...
                   </button>
-                  <div className="my-1 border-t border-slate-100" />
+                  <div className="my-0.5 border-t border-[#CBD5E1]" />
                   <button
                     type="button"
                     onClick={() =>
                       handleRecalculate('current', 'Recalculated current VRF system sizing & limits.')
                     }
-                    className="w-full text-left px-3 py-1.5 hover:bg-slate-50 text-slate-800"
+                    className="w-full text-left px-3 py-1.5 hover:bg-[#001B6B] hover:text-white text-slate-800"
                   >
                     Re-Calculate Current System
                   </button>
@@ -2185,7 +2197,7 @@ export default function App() {
                     onClick={() =>
                       handleRecalculate('all', 'Recalculated all VRF systems across project.')
                     }
-                    className="w-full text-left px-3 py-1.5 hover:bg-slate-50 text-slate-800 font-medium"
+                    className="w-full text-left px-3 py-1.5 hover:bg-[#001B6B] hover:text-white text-slate-800 font-medium"
                   >
                     Re-Calculate All Systems
                   </button>
@@ -2194,7 +2206,7 @@ export default function App() {
                     onClick={() =>
                       handleRecalculate('all', 'Updated Refrigerant Pipe Sizes (6.4 mm – 54.0 mm).')
                     }
-                    className="w-full text-left px-3 py-1.5 hover:bg-slate-50 text-slate-800"
+                    className="w-full text-left px-3 py-1.5 hover:bg-[#001B6B] hover:text-white text-slate-800"
                   >
                     Update Pipe Sizes &amp; Quantities
                   </button>
@@ -2207,21 +2219,25 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => setOpenMenu(openMenu === 'products' ? null : 'products')}
-                className="px-2.5 py-1.5 rounded border border-slate-200 hover:bg-slate-50 text-slate-800 font-medium inline-flex items-center gap-1 whitespace-nowrap"
+                className={`px-2 py-1 rounded-[2px] border inline-flex items-center gap-1 whitespace-nowrap font-medium ${
+                  openMenu === 'products'
+                    ? 'bg-[#001B6B] text-white border-[#001B6B]'
+                    : 'border-transparent hover:border-[#94A3B8] hover:bg-[#ECEEF2] text-slate-900'
+                }`}
               >
-                <Package className="w-3.5 h-3.5 text-[#0052A5]" />
+                <Package className="w-3.5 h-3.5" />
                 Products
-                <ChevronDown className="w-3 h-3 text-slate-400" />
+                <ChevronDown className="w-3 h-3 opacity-70" />
               </button>
               {openMenu === 'products' && (
-                <div className="absolute left-0 mt-1 w-64 bg-white border border-slate-200 rounded-md shadow-lg py-1 z-40">
+                <div className="absolute left-0 mt-0.5 w-64 bg-[#F8FAFC] border border-[#64748B] rounded-[2px] shadow-md py-0.5 z-40">
                   <button
                     type="button"
                     onClick={() => {
                       setShowEquipmentLibraryModal(true);
                       setOpenMenu(null);
                     }}
-                    className="w-full text-left px-3 py-1.5 hover:bg-blue-50 text-[#0B2C52] font-semibold"
+                    className="w-full text-left px-3 py-1.5 hover:bg-[#001B6B] hover:text-white text-[#001B6B] font-semibold"
                   >
                     Product Database &amp; Images...
                   </button>
@@ -2231,7 +2247,7 @@ export default function App() {
                       setShowTechnicalStandardsModal(true);
                       setOpenMenu(null);
                     }}
-                    className="w-full text-left px-3 py-1.5 hover:bg-blue-50 text-[#0B2C52] font-semibold"
+                    className="w-full text-left px-3 py-1.5 hover:bg-[#001B6B] hover:text-white text-[#001B6B] font-semibold"
                   >
                     Blue Star Technical Standards DB...
                   </button>
@@ -2241,7 +2257,7 @@ export default function App() {
                       setShowDischargeModal(true);
                       setOpenMenu(null);
                     }}
-                    className="w-full text-left px-3 py-1.5 hover:bg-slate-50 text-slate-800"
+                    className="w-full text-left px-3 py-1.5 hover:bg-[#001B6B] hover:text-white text-slate-800"
                   >
                     Top / Side Discharge Selection...
                   </button>
@@ -2251,7 +2267,7 @@ export default function App() {
                       setShowSymbolLibraryModal(true);
                       setOpenMenu(null);
                     }}
-                    className="w-full text-left px-3 py-1.5 hover:bg-slate-50 text-slate-800"
+                    className="w-full text-left px-3 py-1.5 hover:bg-[#001B6B] hover:text-white text-slate-800"
                   >
                     CAD Symbol Library...
                   </button>
@@ -2264,21 +2280,25 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => setOpenMenu(openMenu === 'settings' ? null : 'settings')}
-                className="px-2.5 py-1.5 rounded border border-slate-200 hover:bg-slate-50 text-slate-800 font-medium inline-flex items-center gap-1 whitespace-nowrap"
+                className={`px-2 py-1 rounded-[2px] border inline-flex items-center gap-1 whitespace-nowrap font-medium ${
+                  openMenu === 'settings'
+                    ? 'bg-[#001B6B] text-white border-[#001B6B]'
+                    : 'border-transparent hover:border-[#94A3B8] hover:bg-[#ECEEF2] text-slate-900'
+                }`}
               >
-                <Settings className="w-3.5 h-3.5 text-slate-600" />
+                <Settings className="w-3.5 h-3.5" />
                 Settings
-                <ChevronDown className="w-3 h-3 text-slate-400" />
+                <ChevronDown className="w-3 h-3 opacity-70" />
               </button>
               {openMenu === 'settings' && (
-                <div className="absolute left-0 mt-1 w-56 bg-white border border-slate-200 rounded-md shadow-lg py-1 z-40">
+                <div className="absolute left-0 mt-0.5 w-60 bg-[#F8FAFC] border border-[#64748B] rounded-[2px] shadow-md py-0.5 z-40">
                   <button
                     type="button"
                     onClick={() => {
                       setShowUomModal(true);
                       setOpenMenu(null);
                     }}
-                    className="w-full text-left px-3 py-1.5 hover:bg-slate-50 text-slate-800"
+                    className="w-full text-left px-3 py-1.5 hover:bg-[#001B6B] hover:text-white text-slate-800"
                   >
                     UOM Setting (°C/°F, kW/TR, kg/g)...
                   </button>
@@ -2288,7 +2308,7 @@ export default function App() {
                       setShowDrawingSettingsModal(true);
                       setOpenMenu(null);
                     }}
-                    className="w-full text-left px-3 py-1.5 hover:bg-slate-50 text-slate-800"
+                    className="w-full text-left px-3 py-1.5 hover:bg-[#001B6B] hover:text-white text-slate-800"
                   >
                     Drawing &amp; Sheet Settings...
                   </button>
@@ -2298,7 +2318,7 @@ export default function App() {
                       setShowDetailsModal(true);
                       setOpenMenu(null);
                     }}
-                    className="w-full text-left px-3 py-1.5 hover:bg-slate-50 text-slate-800"
+                    className="w-full text-left px-3 py-1.5 hover:bg-[#001B6B] hover:text-white text-slate-800"
                   >
                     Ambient &amp; Design Conditions...
                   </button>
@@ -2306,18 +2326,33 @@ export default function App() {
               )}
             </div>
 
+            {/* RE-CALCULATE (Direct Action Menu Item) */}
+            <button
+              type="button"
+              onClick={() => handleRecalculate('all', 'Recalculated all VRF systems across project.')}
+              className="px-2 py-1 rounded-[2px] border border-transparent hover:border-[#94A3B8] hover:bg-[#ECEEF2] text-slate-900 font-medium inline-flex items-center gap-1 whitespace-nowrap"
+              title="Recalculate Pipe Sizes, Quantities & Verification Gates"
+            >
+              <RefreshCw className="w-3.5 h-3.5 text-[#001B6B]" />
+              Re-Calculate
+            </button>
+
             {/* VIEW OUTPUT MENU */}
             <div className="relative">
               <button
                 type="button"
                 onClick={() => setOpenMenu(openMenu === 'output' ? null : 'output')}
-                className="px-2.5 py-1.5 rounded border border-slate-200 hover:bg-slate-50 text-slate-800 font-medium inline-flex items-center gap-1 whitespace-nowrap"
+                className={`px-2 py-1 rounded-[2px] border inline-flex items-center gap-1 whitespace-nowrap font-medium ${
+                  openMenu === 'output'
+                    ? 'bg-[#001B6B] text-white border-[#001B6B]'
+                    : 'border-transparent hover:border-[#94A3B8] hover:bg-[#ECEEF2] text-slate-900'
+                }`}
               >
                 View Output
-                <ChevronDown className="w-3 h-3 text-slate-400" />
+                <ChevronDown className="w-3 h-3 opacity-70" />
               </button>
               {openMenu === 'output' && (
-                <div className="absolute left-0 mt-1 w-68 bg-white border border-slate-200 rounded-md shadow-lg py-1 z-40">
+                <div className="absolute left-0 mt-0.5 w-68 bg-[#F8FAFC] border border-[#64748B] rounded-[2px] shadow-md py-0.5 z-40">
                   {[
                     ['head', 'Head Page'],
                     ['sld', 'Refrigerant Piping Diagram'],
@@ -2336,7 +2371,7 @@ export default function App() {
                         setOutputReportType(key as OutputReportType);
                         setOpenMenu(null);
                       }}
-                      className="w-full text-left px-3 py-1.5 hover:bg-slate-50 text-slate-800"
+                      className="w-full text-left px-3 py-1.5 hover:bg-[#001B6B] hover:text-white text-slate-800"
                     >
                       {label}
                     </button>
@@ -2350,21 +2385,25 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => setOpenMenu(openMenu === 'utilities' ? null : 'utilities')}
-                className="px-2.5 py-1.5 rounded border border-slate-200 hover:bg-slate-50 text-slate-800 font-medium inline-flex items-center gap-1 whitespace-nowrap"
+                className={`px-2 py-1 rounded-[2px] border inline-flex items-center gap-1 whitespace-nowrap font-medium ${
+                  openMenu === 'utilities'
+                    ? 'bg-[#001B6B] text-white border-[#001B6B]'
+                    : 'border-transparent hover:border-[#94A3B8] hover:bg-[#ECEEF2] text-slate-900'
+                }`}
               >
-                <Wrench className="w-3.5 h-3.5 text-slate-600" />
+                <Wrench className="w-3.5 h-3.5" />
                 Utilities
-                <ChevronDown className="w-3 h-3 text-slate-400" />
+                <ChevronDown className="w-3 h-3 opacity-70" />
               </button>
               {openMenu === 'utilities' && (
-                <div className="absolute left-0 mt-1 w-56 bg-white border border-slate-200 rounded-md shadow-lg py-1 z-40">
+                <div className="absolute left-0 mt-0.5 w-56 bg-[#F8FAFC] border border-[#64748B] rounded-[2px] shadow-md py-0.5 z-40">
                   <button
                     type="button"
                     onClick={() => {
                       setShowEquipmentLibraryModal(true);
                       setOpenMenu(null);
                     }}
-                    className="w-full text-left px-3 py-1.5 hover:bg-slate-50 text-slate-800"
+                    className="w-full text-left px-3 py-1.5 hover:bg-[#001B6B] hover:text-white text-slate-800"
                   >
                     Equipment Library
                   </button>
@@ -2374,7 +2413,7 @@ export default function App() {
                       setShowTechnicalStandardsModal(true);
                       setOpenMenu(null);
                     }}
-                    className="w-full text-left px-3 py-1.5 hover:bg-blue-50 text-[#0B2C52] font-medium"
+                    className="w-full text-left px-3 py-1.5 hover:bg-[#001B6B] hover:text-white text-[#001B6B] font-medium"
                   >
                     Technical Standards DB (5 Tables)
                   </button>
@@ -2384,7 +2423,7 @@ export default function App() {
                       setShowSymbolLibraryModal(true);
                       setOpenMenu(null);
                     }}
-                    className="w-full text-left px-3 py-1.5 hover:bg-slate-50 text-slate-800"
+                    className="w-full text-left px-3 py-1.5 hover:bg-[#001B6B] hover:text-white text-slate-800"
                   >
                     Symbol Library
                   </button>
@@ -2394,7 +2433,7 @@ export default function App() {
                       setShowBackupModal(true);
                       setOpenMenu(null);
                     }}
-                    className="w-full text-left px-3 py-1.5 hover:bg-slate-50 text-slate-800"
+                    className="w-full text-left px-3 py-1.5 hover:bg-[#001B6B] hover:text-white text-slate-800"
                   >
                     Project Backup &amp; Restore
                   </button>
@@ -2404,7 +2443,7 @@ export default function App() {
                       setShowDrawingSettingsModal(true);
                       setOpenMenu(null);
                     }}
-                    className="w-full text-left px-3 py-1.5 hover:bg-slate-50 text-slate-800"
+                    className="w-full text-left px-3 py-1.5 hover:bg-[#001B6B] hover:text-white text-slate-800"
                   >
                     Export Settings (Sheet / Wastage)
                   </button>
@@ -2419,27 +2458,19 @@ export default function App() {
                 setShowUserManualModal(true);
                 setOpenMenu(null);
               }}
-              className="px-2.5 py-1.5 rounded border border-slate-200 hover:bg-slate-50 text-slate-800 font-medium inline-flex items-center gap-1 whitespace-nowrap"
+              className="px-2 py-1 rounded-[2px] border border-transparent hover:border-[#94A3B8] hover:bg-[#ECEEF2] text-slate-900 font-medium inline-flex items-center gap-1 whitespace-nowrap"
             >
-              <BookOpen className="w-3.5 h-3.5 text-[#0052A5]" />
+              <BookOpen className="w-3.5 h-3.5 text-[#001B6B]" />
               User Manual
             </button>
 
-            <button
-              type="button"
-              onClick={() => handleRecalculate('all', 'Recalculated all VRF systems across project.')}
-              className="px-2.5 py-1.5 rounded border border-slate-200 hover:bg-slate-50 text-slate-800 font-medium inline-flex items-center gap-1 whitespace-nowrap"
-              title="Recalculate Pipe Sizes, Quantities & Verification Gates"
-            >
-              <RefreshCw className="w-3.5 h-3.5 text-[#0052A5]" />
-              Re-Calculate
-            </button>
+            <span className="text-[#94A3B8] mx-1">|</span>
 
             {/* Active System Selector + Mode + Quick Save */}
             <select
               value={selectedSystemId}
               onChange={(e) => setSelectedSystemId(e.target.value)}
-              className="px-2.5 py-1.5 rounded border border-slate-300 bg-white text-slate-900 font-medium"
+              className="px-2 py-1 rounded-[2px] border border-[#94A3B8] bg-white text-slate-900 font-medium text-[11px]"
               aria-label="Select Active VRF System"
             >
               <option value="ALL">All Systems ({project.systems.length})</option>
@@ -2465,7 +2496,7 @@ export default function App() {
                     ),
                   }));
                 }}
-                className="px-2 py-1.5 rounded border border-slate-200 bg-slate-50 text-slate-700 font-medium"
+                className="px-2 py-1 rounded-[2px] border border-[#94A3B8] bg-white text-slate-800 font-medium text-[11px]"
                 aria-label="Active System Mode"
               >
                 <option value="Cooling Only">Cooling Only</option>
@@ -2477,40 +2508,40 @@ export default function App() {
             <button
               type="button"
               onClick={() => void saveProjectToCloud(project, false)}
-              className="px-2.5 py-1.5 rounded border border-slate-200 hover:bg-slate-50 text-slate-700 inline-flex items-center gap-1"
+              className="px-2.5 py-1 rounded-[2px] border border-[#94A3B8] bg-white hover:bg-slate-50 text-slate-900 font-medium inline-flex items-center gap-1 text-[11px]"
               title="Save Project (Ctrl+S)"
             >
-              <Save className="w-3.5 h-3.5 text-[#0052A5]" />
+              <Save className="w-3 h-3 text-[#001B6B]" />
               Save
             </button>
           </div>
 
-          {/* Unboxed Metadata Readout */}
-          <div className="flex flex-wrap items-center gap-3 text-xs text-slate-600 tabular-nums">
+          {/* Compact Desktop Engineering Status Readout */}
+          <div className="flex flex-wrap items-center gap-2.5 text-[11px] text-slate-700 tabular-nums">
             <button
               type="button"
               onClick={() => setShowDetailsModal(true)}
-              className="truncate max-w-[240px] font-semibold text-slate-900 hover:text-[#0052A5]"
+              className="truncate max-w-[200px] font-semibold text-[#001B6B] hover:underline"
               title="Edit Project & Design Details"
             >
               {project.details.projectName}
             </button>
-            <span aria-hidden="true">·</span>
+            <span aria-hidden="true">|</span>
             <span>
-              Qty Match:{' '}
+              Qty:{' '}
               <strong className="font-mono text-slate-900">
-                {summary.quantityAccuracyPct.toFixed(1)}%
+                {summary.quantityAccuracyPct.toFixed(0)}%
               </strong>
             </span>
-            <span aria-hidden="true">·</span>
+            <span aria-hidden="true">|</span>
             <span>
-              Eng. Accuracy:{' '}
+              Gates:{' '}
               <strong
                 className={`font-mono ${
                   summary.allChecksPassed ? 'text-emerald-700' : 'text-red-700'
                 }`}
               >
-                {summary.engineeringAccuracyPct.toFixed(1)}% ({summary.overallCompliance})
+                {summary.engineeringAccuracyPct.toFixed(0)}% ({summary.overallCompliance})
               </strong>
             </span>
           </div>

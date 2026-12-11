@@ -296,9 +296,9 @@ export const CapacitySelectionModal: React.FC<CapacitySelectionModalProps> = ({
 
   return (
     <div className="fixed inset-0 z-50 bg-slate-900/55 flex items-center justify-center p-4">
-      <div className="bg-white border border-slate-300 rounded-lg shadow-2xl w-full max-w-5xl max-h-[92vh] flex flex-col overflow-hidden text-xs">
+      <div className="bg-[#ECEEF2] border border-[#64748B] rounded-[2px] shadow-2xl w-full max-w-5xl max-h-[92vh] flex flex-col overflow-hidden text-xs">
         {/* Header */}
-        <div className="px-5 py-3 bg-[#0B2C52] text-white flex items-center justify-between">
+        <div className="px-4 py-2 bg-[#001B6B] text-white flex items-center justify-between border-b border-[#00124A]">
           <div>
             <h3 className="text-sm font-bold">
               Blue Star VRF Capacity, Pipe Sizing &amp; Product Selection
@@ -313,7 +313,7 @@ export const CapacitySelectionModal: React.FC<CapacitySelectionModalProps> = ({
         </div>
 
         {/* 4-Step Indicator */}
-        <div className="px-5 py-2.5 bg-slate-50 border-b border-slate-200 grid grid-cols-4 gap-2 text-[11px]">
+        <div className="px-4 py-2 bg-[#DDE2E9] border-b border-[#B8C2CC] grid grid-cols-4 gap-2 text-[11px]">
           {[
             { num: 1, label: '1. Project & Capacity' },
             { num: 2, label: '2. ODU & IDU Models' },
@@ -994,13 +994,13 @@ export const CapacitySelectionModal: React.FC<CapacitySelectionModalProps> = ({
         </div>
 
         {/* Footer */}
-        <div className="px-5 py-3 bg-slate-50 border-t border-slate-200 flex items-center justify-between">
+        <div className="px-4 py-2.5 bg-[#DDE2E9] border-t border-[#B8C2CC] flex items-center justify-between">
           <div>
             {step > 1 && (
               <button
                 type="button"
                 onClick={() => setStep((s) => (s > 1 ? ((s - 1) as 1 | 2 | 3 | 4) : 1))}
-                className="px-3.5 py-1.5 border border-slate-300 rounded bg-white text-slate-700 hover:bg-slate-100 inline-flex items-center gap-1"
+                className="px-3.5 py-1.5 border border-[#94A3B8] rounded-[2px] bg-white text-slate-800 hover:bg-slate-100 inline-flex items-center gap-1"
               >
                 <ChevronLeft className="w-3.5 h-3.5" />
                 Back
@@ -1011,7 +1011,7 @@ export const CapacitySelectionModal: React.FC<CapacitySelectionModalProps> = ({
             <button
               type="button"
               onClick={onClose}
-              className="px-4 py-1.5 border border-slate-300 rounded bg-white text-slate-700 hover:bg-slate-100"
+              className="px-4 py-1.5 border border-[#94A3B8] rounded-[2px] bg-white text-slate-800 hover:bg-slate-100"
             >
               Cancel
             </button>
@@ -1019,7 +1019,7 @@ export const CapacitySelectionModal: React.FC<CapacitySelectionModalProps> = ({
               <button
                 type="button"
                 onClick={handleNext}
-                className="px-4 py-1.5 bg-[#0052A5] hover:bg-[#004185] text-white font-semibold rounded inline-flex items-center gap-1"
+                className="px-4 py-1.5 bg-[#001B6B] hover:bg-[#0B2C52] text-white font-semibold rounded-[2px] inline-flex items-center gap-1"
               >
                 Next
                 <ChevronRight className="w-3.5 h-3.5" />
@@ -1028,7 +1028,7 @@ export const CapacitySelectionModal: React.FC<CapacitySelectionModalProps> = ({
               <button
                 type="button"
                 onClick={handleConfirmAdd}
-                className="px-4 py-1.5 bg-[#001B6B] hover:bg-[#0B2C52] text-white font-semibold rounded inline-flex items-center gap-1.5"
+                className="px-4 py-1.5 bg-[#001B6B] hover:bg-[#0B2C52] text-white font-semibold rounded-[2px] inline-flex items-center gap-1.5"
               >
                 <CheckCircle2 className="w-3.5 h-3.5" />
                 Add Selected to Drawing

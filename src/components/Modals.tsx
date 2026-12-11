@@ -92,8 +92,8 @@ export const UomSettingsModal: React.FC<{
 
   return (
     <div className="fixed inset-0 z-50 bg-slate-900/45 flex items-center justify-center p-4">
-      <div className="bg-white border border-slate-300 rounded-lg shadow-xl w-full max-w-md overflow-hidden">
-        <div className="px-4 py-3 bg-[#0B2C52] text-white flex items-center justify-between">
+      <div className="bg-[#ECEEF2] border border-[#64748B] rounded-[2px] shadow-2xl w-full max-w-md overflow-hidden">
+        <div className="px-4 py-2 bg-[#001B6B] text-white flex items-center justify-between border-b border-[#00124A]">
           <h3 className="text-sm font-semibold">Settings — UOM &amp; Display</h3>
           <button type="button" onClick={onClose} className="text-white/80 hover:text-white">
             <X className="w-4 h-4" />
@@ -125,9 +125,9 @@ export const UomSettingsModal: React.FC<{
           </button>
         </div>
 
-        <div className="p-5 space-y-4 text-xs">
+        <div className="p-4 space-y-3 text-xs">
           {tab === 'uom' ? (
-            <div className="border border-slate-200 rounded p-4 space-y-3 bg-slate-50/60">
+            <div className="border border-[#B8C2CC] rounded-[2px] p-3.5 space-y-3 bg-white">
               <div className="flex items-center justify-between">
                 <span className="font-semibold text-slate-800">Temperature</span>
                 <div className="flex items-center gap-4">
@@ -908,8 +908,8 @@ export const OutputReportModal: React.FC<{
 
   return (
     <div className="fixed inset-0 z-50 bg-slate-900/45 flex items-center justify-center p-4">
-      <div className="bg-white border border-slate-300 rounded-lg shadow-xl w-full max-w-5xl max-h-[90vh] flex flex-col overflow-hidden">
-        <div className="px-4 py-3 bg-[#0B2C52] text-white flex items-center justify-between">
+      <div className="bg-[#ECEEF2] border border-[#64748B] rounded-[2px] shadow-2xl w-full max-w-5xl max-h-[90vh] flex flex-col overflow-hidden">
+        <div className="px-4 py-2 bg-[#001B6B] text-white flex items-center justify-between border-b border-[#00124A]">
           <h3 className="text-sm font-semibold">{titles[outputType]}</h3>
           <button type="button" onClick={onClose} className="text-white/80 hover:text-white">
             <X className="w-4 h-4" />
@@ -1259,7 +1259,7 @@ export const OutputReportModal: React.FC<{
           )}
         </div>
 
-        <div className="px-4 py-3 bg-slate-50 border-t border-slate-200 flex justify-between items-center">
+        <div className="px-4 py-3 bg-[#DDE2E9] border-t border-[#B8C2CC] flex justify-between items-center">
           <div className="flex items-center gap-2">
             <button
               type="button"
@@ -1313,8 +1313,8 @@ export const FinalQuantitySummaryModal: React.FC<{
 
   return (
     <div className="fixed inset-0 z-50 bg-slate-900/45 flex items-center justify-center p-4">
-      <div className="bg-white border border-slate-200 rounded-lg shadow-xl w-full max-w-3xl overflow-hidden">
-        <div className="px-5 py-4 bg-[#0B2C52] text-white flex items-center justify-between">
+      <div className="bg-[#ECEEF2] border border-[#64748B] rounded-[2px] shadow-2xl w-full max-w-3xl overflow-hidden">
+        <div className="px-4 py-2.5 bg-[#001B6B] text-white flex items-center justify-between border-b border-[#00124A]">
           <div>
             <h3 className="text-base font-bold">Engineering Export &amp; Deliverable Hub</h3>
             <p className="text-xs text-slate-200 mt-0.5">{project.details.projectName}</p>
@@ -1480,7 +1480,7 @@ export const FinalQuantitySummaryModal: React.FC<{
           </div>
         </div>
 
-        <div className="px-5 py-3 bg-slate-50 border-t border-slate-200 flex justify-end">
+        <div className="px-5 py-3 bg-[#DDE2E9] border-t border-[#B8C2CC] flex justify-end">
           <button
             type="button"
             onClick={onClose}
@@ -1520,8 +1520,8 @@ export const CloudProjectsModal: React.FC<{
 }) => {
   return (
     <div className="fixed inset-0 z-50 bg-slate-900/45 flex items-center justify-center p-4">
-      <div className="bg-white border border-slate-300 rounded-lg shadow-xl w-full max-w-3xl max-h-[88vh] flex flex-col overflow-hidden">
-        <div className="px-4 py-3 bg-[#0B2C52] text-white flex items-center justify-between">
+      <div className="bg-[#ECEEF2] border border-[#64748B] rounded-[2px] shadow-2xl w-full max-w-3xl max-h-[88vh] flex flex-col overflow-hidden">
+        <div className="px-4 py-2 bg-[#001B6B] text-white flex items-center justify-between border-b border-[#00124A]">
           <div className="flex items-center gap-2">
             <FolderOpen className="w-4 h-4" />
             <h3 className="text-sm font-semibold">Open or Manage VRF Projects</h3>
@@ -1667,7 +1667,7 @@ export const CloudProjectsModal: React.FC<{
           </div>
         </div>
 
-        <div className="px-5 py-3 bg-slate-50 border-t border-slate-200 flex justify-end">
+        <div className="px-5 py-3 bg-[#DDE2E9] border-t border-[#B8C2CC] flex justify-end">
           <button
             type="button"
             onClick={onClose}
@@ -2162,8 +2162,8 @@ export const EquipmentLibraryModal: React.FC<{
 
   return (
     <div className="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4">
-      <div className="bg-white border border-slate-300 rounded-lg shadow-xl w-full max-w-6xl max-h-[92vh] flex flex-col overflow-hidden">
-        <div className="px-4 py-3 bg-[#0B2C52] text-white flex items-center justify-between gap-3">
+      <div className="bg-[#ECEEF2] border border-[#64748B] rounded-[2px] shadow-2xl w-full max-w-6xl max-h-[92vh] flex flex-col overflow-hidden">
+        <div className="px-4 py-2 bg-[#001B6B] text-white flex items-center justify-between border-b border-[#00124A] gap-3">
           <div>
             <h3 className="text-sm font-semibold">
               Product Database — Blue Star VRF Equipment Catalog
@@ -2636,7 +2636,7 @@ export const EquipmentLibraryModal: React.FC<{
           </div>
         </div>
 
-        <div className="px-5 py-3 bg-slate-50 border-t border-slate-200 flex items-center justify-between text-xs">
+        <div className="px-5 py-3 bg-[#DDE2E9] border-t border-[#B8C2CC] flex items-center justify-between text-xs">
           <span className="text-slate-500">
             Showing {filtered.length} of {catalog.length} models
           </span>
@@ -2656,8 +2656,8 @@ export const EquipmentLibraryModal: React.FC<{
 /* 7. Utilities: Symbol Library Modal */
 export const SymbolLibraryModal: React.FC<{ onClose: () => void }> = ({ onClose }) => (
   <div className="fixed inset-0 z-50 bg-slate-900/45 flex items-center justify-center p-4">
-    <div className="bg-white border border-slate-300 rounded-lg shadow-xl w-full max-w-3xl max-h-[88vh] flex flex-col overflow-hidden">
-      <div className="px-4 py-3 bg-[#0B2C52] text-white flex items-center justify-between">
+    <div className="bg-[#ECEEF2] border border-[#64748B] rounded-[2px] shadow-2xl w-full max-w-3xl max-h-[88vh] flex flex-col overflow-hidden">
+      <div className="px-4 py-2 bg-[#001B6B] text-white flex items-center justify-between border-b border-[#00124A]">
         <h3 className="text-sm font-semibold">
           Utilities — VRF CAD Symbol Library ({CAD_TOOLBAR_ITEMS.length} Symbols)
         </h3>
@@ -2678,7 +2678,7 @@ export const SymbolLibraryModal: React.FC<{ onClose: () => void }> = ({ onClose 
           </div>
         ))}
       </div>
-      <div className="px-5 py-3 bg-slate-50 border-t border-slate-200 flex justify-end">
+      <div className="px-5 py-3 bg-[#DDE2E9] border-t border-[#B8C2CC] flex justify-end">
         <button
           type="button"
           onClick={onClose}
@@ -2701,8 +2701,8 @@ export const DrawingExportSettingsModal: React.FC<{
 
   return (
     <div className="fixed inset-0 z-50 bg-slate-900/45 flex items-center justify-center p-4">
-      <div className="bg-white border border-slate-300 rounded-lg shadow-xl w-full max-w-md overflow-hidden">
-        <div className="px-4 py-3 bg-[#0B2C52] text-white flex items-center justify-between">
+      <div className="bg-[#ECEEF2] border border-[#64748B] rounded-[2px] shadow-2xl w-full max-w-md overflow-hidden">
+        <div className="px-4 py-2 bg-[#001B6B] text-white flex items-center justify-between border-b border-[#00124A]">
           <h3 className="text-sm font-semibold">Drawing &amp; Export Settings</h3>
           <button type="button" onClick={onClose} className="text-white/80 hover:text-white">
             <X className="w-4 h-4" />
@@ -2794,7 +2794,7 @@ export const DrawingExportSettingsModal: React.FC<{
           </div>
         </div>
 
-        <div className="px-5 py-3 bg-slate-50 border-t border-slate-200 flex justify-end gap-2">
+        <div className="px-5 py-3 bg-[#DDE2E9] border-t border-[#B8C2CC] flex justify-end gap-2">
           <button
             type="button"
             onClick={onClose}
@@ -2852,8 +2852,8 @@ export const BackupRestoreModal: React.FC<{
 
   return (
     <div className="fixed inset-0 z-50 bg-slate-900/45 flex items-center justify-center p-4">
-      <div className="bg-white border border-slate-300 rounded-lg shadow-xl w-full max-w-md overflow-hidden">
-        <div className="px-4 py-3 bg-[#0B2C52] text-white flex items-center justify-between">
+      <div className="bg-[#ECEEF2] border border-[#64748B] rounded-[2px] shadow-2xl w-full max-w-md overflow-hidden">
+        <div className="px-4 py-2 bg-[#001B6B] text-white flex items-center justify-between border-b border-[#00124A]">
           <h3 className="text-sm font-semibold">Utilities — Project Backup &amp; Restore</h3>
           <button type="button" onClick={onClose} className="text-white/80 hover:text-white">
             <X className="w-4 h-4" />
@@ -2896,7 +2896,7 @@ export const BackupRestoreModal: React.FC<{
           </div>
         </div>
 
-        <div className="px-5 py-3 bg-slate-50 border-t border-slate-200 flex justify-end">
+        <div className="px-5 py-3 bg-[#DDE2E9] border-t border-[#B8C2CC] flex justify-end">
           <button
             type="button"
             onClick={onClose}
@@ -2913,8 +2913,8 @@ export const BackupRestoreModal: React.FC<{
 /* 10. User Manual Modal */
 export const UserManualModal: React.FC<{ onClose: () => void }> = ({ onClose }) => (
   <div className="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4">
-    <div className="bg-white border border-slate-300 rounded-lg shadow-xl w-full max-w-4xl max-h-[90vh] flex flex-col overflow-hidden">
-      <div className="px-4 py-3 bg-[#0B2C52] text-white flex items-center justify-between">
+    <div className="bg-[#ECEEF2] border border-[#64748B] rounded-[2px] shadow-2xl w-full max-w-4xl max-h-[90vh] flex flex-col overflow-hidden">
+      <div className="px-4 py-2 bg-[#001B6B] text-white flex items-center justify-between border-b border-[#00124A]">
         <div className="flex items-center gap-2">
           <BookOpen className="w-4 h-4 text-amber-300" />
           <h3 className="text-sm font-semibold">
@@ -3007,7 +3007,7 @@ export const UserManualModal: React.FC<{ onClose: () => void }> = ({ onClose }) 
         </div>
       </div>
 
-      <div className="px-5 py-3 bg-slate-50 border-t border-slate-200 flex justify-end">
+      <div className="px-5 py-3 bg-[#DDE2E9] border-t border-[#B8C2CC] flex justify-end">
         <button
           type="button"
           onClick={onClose}
@@ -3051,8 +3051,8 @@ export const DischargeSelectionModal: React.FC<{
 
   return (
     <div className="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4">
-      <div className="bg-white border border-slate-300 rounded-lg shadow-xl w-full max-w-2xl overflow-hidden text-xs">
-        <div className="px-4 py-3 bg-[#0B2C52] text-white flex items-center justify-between">
+      <div className="bg-[#ECEEF2] border border-[#64748B] rounded-[2px] shadow-2xl w-full max-w-2xl overflow-hidden text-xs">
+        <div className="px-4 py-2 bg-[#001B6B] text-white flex items-center justify-between border-b border-[#00124A]">
           <div>
             <h3 className="text-sm font-semibold">Outdoor Unit Selection — Discharge Type</h3>
             <p className="text-[11px] text-blue-100">
@@ -3130,7 +3130,7 @@ export const DischargeSelectionModal: React.FC<{
           </button>
         </div>
 
-        <div className="px-5 py-3 bg-slate-50 border-t border-slate-200 flex justify-end gap-2">
+        <div className="px-5 py-3 bg-[#DDE2E9] border-t border-[#B8C2CC] flex justify-end gap-2">
           <button
             type="button"
             onClick={onClose}
@@ -3212,8 +3212,8 @@ export const NewProjectWizardModal: React.FC<{
 
   return (
     <div className="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4">
-      <div className="bg-white border border-slate-300 rounded-lg shadow-xl w-full max-w-3xl max-h-[92vh] flex flex-col overflow-hidden text-xs">
-        <div className="px-4 py-3 bg-[#0B2C52] text-white flex items-center justify-between">
+      <div className="bg-[#ECEEF2] border border-[#64748B] rounded-[2px] shadow-2xl w-full max-w-3xl max-h-[92vh] flex flex-col overflow-hidden text-xs">
+        <div className="px-4 py-2 bg-[#001B6B] text-white flex items-center justify-between border-b border-[#00124A]">
           <div>
             <h3 className="text-sm font-semibold">
               {step === 'input'
@@ -3632,7 +3632,7 @@ export const NewProjectWizardModal: React.FC<{
           )}
         </div>
 
-        <div className="px-5 py-3 bg-slate-50 border-t border-slate-200 flex justify-between items-center">
+        <div className="px-5 py-3 bg-[#DDE2E9] border-t border-[#B8C2CC] flex justify-between items-center">
           <div>
             {step === 'odu' && (
               <button

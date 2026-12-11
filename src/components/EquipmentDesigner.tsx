@@ -8,9 +8,7 @@ import {
   AlignStartVertical,
   AlignVerticalDistributeCenter,
   ArrowRightLeft,
-  CheckCircle2,
   ChevronLeft,
-  ChevronRight,
   Copy,
   GitBranch,
   Grid,
@@ -20,6 +18,8 @@ import {
   MapPin,
   Maximize2,
   MousePointer,
+  PanelLeft,
+  PanelRight,
   Plus,
   Printer,
   Redo2,
@@ -30,6 +30,7 @@ import {
   Trash2,
   Type,
   Undo2,
+  X,
   ZoomIn,
   ZoomOut,
 } from 'lucide-react';
@@ -180,7 +181,8 @@ export const EquipmentDesigner: React.FC<EquipmentDesignerProps> = ({
     [effectiveCatalog]
   );
 
-  const [showLeftPanel, setShowLeftPanel] = useState<boolean>(true);
+  const [showLeftPanel, setShowLeftPanel] = useState<boolean>(false);
+  const [showInspector, setShowInspector] = useState<boolean>(false);
   const [drawingMode, setDrawingMode] = useState<'sld' | 'floor'>(initialSubView);
   const [tool, setTool] = useState<ToolMode>({ kind: 'select' });
   const [activeFloor, setActiveFloor] = useState<string>('ALL');
@@ -1023,13 +1025,13 @@ export const EquipmentDesigner: React.FC<EquipmentDesignerProps> = ({
   }, [selectedItem, effectiveCatalog]);
 
   return (
-    <div className="space-y-2">
-      {/* Classic Blue Star VRF VS Dark Navy CAD Equipment & Pipe Toolbar (Screenshot 8) */}
-      <div className="bg-[#001B6B] text-white rounded-md border border-[#00124A] shadow-sm overflow-visible relative">
-        <div className="px-2.5 py-1.5 flex items-center justify-between gap-2 border-b border-white/15">
-          <div className="flex items-center gap-1.5 overflow-x-auto min-w-0 flex-1">
+    <div className="space-y-1.5">
+      {/* Classic Blue Star VRF VS Dark Navy CAD Equipment & Pipe Toolbar + Cool-Grey CAD Sub-Bar */}
+      <div className="bg-[#001B6B] text-white rounded-[2px] border border-[#00124A] overflow-visible relative">
+        <div className="px-2 py-1.5 flex items-center justify-between gap-2">
+          <div className="flex items-center gap-1 overflow-x-auto min-w-0 flex-1">
             {/* Amber Change ODU + White Diversity Box */}
-            <div className="relative shrink-0 flex items-center gap-2 pr-2 border-r border-white/25">
+            <div className="relative shrink-0 flex items-center gap-1.5 pr-2 mr-0.5 border-r border-white/25">
               <button
                 type="button"
                 draggable
@@ -1050,17 +1052,17 @@ export const EquipmentDesigner: React.FC<EquipmentDesignerProps> = ({
                   setDropPreview(null);
                 }}
                 onClick={() => setShowChangeOduPicker((v) => !v)}
-                className="px-2.5 py-2 rounded bg-amber-400 hover:bg-amber-300 text-slate-950 font-bold text-[11px] leading-tight text-center min-w-[60px] border border-amber-500 shadow-sm cursor-grab active:cursor-grabbing"
+                className="px-2 py-1.5 rounded-[2px] bg-amber-400 hover:bg-amber-300 text-slate-950 font-bold text-[10.5px] leading-tight text-center min-w-[54px] border border-amber-500 cursor-grab active:cursor-grabbing"
                 title="Click to choose ODU model, or drag directly onto canvas"
               >
                 Change
                 <br />
                 ODU
               </button>
-              <div className="text-center min-w-[54px]">
+              <div className="text-center min-w-[52px]">
                 <div className="text-[10px] font-semibold text-white mb-0.5">Diversity</div>
                 <div className="flex items-center justify-center gap-1">
-                  <span className="bg-white text-slate-900 font-mono text-xs font-bold px-2 py-0.5 rounded-sm min-w-[42px] tabular-nums">
+                  <span className="bg-white text-slate-900 font-mono text-xs font-bold px-1.5 py-0.5 rounded-[1px] border border-[#94A3B8] min-w-[38px] tabular-nums">
                     {activeSysSummary ? activeSysSummary.connectedRatioPct.toFixed(0) : '0'}
                   </span>
                   <span className="text-xs font-bold text-white">%</span>
@@ -1131,15 +1133,15 @@ export const EquipmentDesigner: React.FC<EquipmentDesignerProps> = ({
                       ? `${item.label} — Click or drag between units to connect pipe`
                       : `${item.label} — Drag onto canvas OR click to inspect specs & place`
                   }
-                  className={`flex flex-col items-center justify-center px-1.5 py-1 rounded min-w-[48px] shrink-0 transition-colors ${
+                  className={`flex flex-col items-center justify-center px-1.5 py-1 rounded-[2px] min-w-[46px] shrink-0 transition-colors ${
                     item.category !== 'PIPE' ? 'cursor-grab active:cursor-grabbing' : ''
                   } ${
                     isActive
-                      ? 'bg-sky-500 text-white ring-2 ring-amber-300'
+                      ? 'bg-[#0052A5] text-white ring-1 ring-amber-300'
                       : 'hover:bg-white/15 text-white'
                   }`}
                 >
-                  <div className="bg-white border border-slate-300 rounded-sm p-0.5 mb-0.5 shadow-xs">
+                  <div className="bg-white border border-[#94A3B8] rounded-[1px] p-0.5 mb-0.5">
                     <ProductThumb
                       type={item.typeName}
                       category={item.category}
@@ -1147,7 +1149,7 @@ export const EquipmentDesigner: React.FC<EquipmentDesignerProps> = ({
                       size={22}
                     />
                   </div>
-                  <span className="text-[10px] font-medium whitespace-nowrap leading-tight">
+                  <span className="text-[9.5px] font-medium whitespace-nowrap leading-tight">
                     {item.shortLabel}
                   </span>
                 </button>
@@ -1155,18 +1157,18 @@ export const EquipmentDesigner: React.FC<EquipmentDesignerProps> = ({
             })}
           </div>
 
-          {/* Right-hand 3-Line Piping Telemetry Box (Matching Screenshot 8) */}
+          {/* Right-hand 3-Line Piping Telemetry Box (Matching Reference Screenshot) */}
           {activeSystem && (
-            <div className="hidden lg:block shrink-0 border border-white/70 bg-[#001452] px-2.5 py-1 text-[11px] font-mono leading-snug tabular-nums min-w-[205px]">
-              <div className="flex justify-between gap-3">
+            <div className="hidden lg:block shrink-0 border border-white/80 bg-[#001452] px-2.5 py-1 text-[10.5px] font-mono leading-snug tabular-nums min-w-[198px]">
+              <div className="flex justify-between gap-2">
                 <span className="text-sky-100">Total Piping Len :</span>
                 <strong className="text-white">{activeSystem.pipingLimits.totalPipingMaxM}m</strong>
               </div>
-              <div className="flex justify-between gap-3">
+              <div className="flex justify-between gap-2">
                 <span className="text-sky-100">Used Piping Len :</span>
                 <strong className="text-white">{activeSystem.pipingActuals.totalPipingM.toFixed(1)}m</strong>
               </div>
-              <div className="flex justify-between gap-3">
+              <div className="flex justify-between gap-2">
                 <span className="text-sky-100">Remaining Piping Len :</span>
                 <strong className="text-white">
                   {Math.max(
@@ -1183,18 +1185,18 @@ export const EquipmentDesigner: React.FC<EquipmentDesignerProps> = ({
 
         {/* Change / Place ODU Picker Popover */}
         {showChangeOduPicker && (
-          <div className="absolute left-3 top-[74px] z-40 w-80 bg-white text-slate-900 border border-slate-300 rounded-md shadow-xl p-3 text-xs space-y-2.5">
-            <div className="font-bold text-[#0B2C52] flex items-center justify-between border-b border-slate-200 pb-1.5">
-              <span>ODU Selection ({activeSystem?.name})</span>
+          <div className="absolute left-2 top-[68px] z-40 w-80 bg-[#ECEEF2] text-slate-900 border border-[#64748B] rounded-[2px] shadow-xl overflow-hidden text-xs">
+            <div className="font-semibold text-white bg-[#001B6B] px-3 py-1.5 flex items-center justify-between">
+              <span>ODU Selection ({activeSystem?.name || 'All'})</span>
               <button
                 type="button"
                 onClick={() => setShowChangeOduPicker(false)}
-                className="text-slate-400 hover:text-slate-700"
+                className="text-white/80 hover:text-white"
               >
                 ✕
               </button>
             </div>
-            <div className="space-y-1.5 max-h-60 overflow-y-auto">
+            <div className="p-2.5 space-y-1.5 max-h-60 overflow-y-auto">
               {oduCatalogModels.map((odu) => (
                 <div
                   key={odu.modelNumber}
@@ -1214,11 +1216,11 @@ export const EquipmentDesigner: React.FC<EquipmentDesignerProps> = ({
                     draggingPaletteToolRef.current = null;
                     setDropPreview(null);
                   }}
-                  className="p-2 border border-slate-200 rounded hover:border-[#0052A5] flex items-center justify-between gap-2 cursor-grab"
+                  className="p-2 bg-white border border-[#94A3B8] rounded-[2px] hover:border-[#001B6B] flex items-center justify-between gap-2 cursor-grab"
                 >
                   <div>
                     <div className="font-mono font-bold text-slate-900">{odu.modelNumber}</div>
-                    <div className="text-[11px] text-slate-500">
+                    <div className="text-[11px] text-slate-600">
                       {odu.hp ? `${odu.hp} HP · ` : ''}
                       {formatCapacity(odu.capacityKw, project.uom.capacity)} · {odu.type}
                     </div>
@@ -1236,7 +1238,7 @@ export const EquipmentDesigner: React.FC<EquipmentDesignerProps> = ({
                         });
                         setShowChangeOduPicker(false);
                       }}
-                      className="px-2 py-0.5 bg-[#0052A5] text-white rounded text-[10px] font-medium"
+                      className="px-2 py-0.5 bg-[#001B6B] text-white rounded-[2px] text-[10px] font-medium"
                     >
                       Place on Canvas
                     </button>
@@ -1248,7 +1250,7 @@ export const EquipmentDesigner: React.FC<EquipmentDesignerProps> = ({
                         }
                         setShowChangeOduPicker(false);
                       }}
-                      className="px-2 py-0.5 border border-slate-300 text-slate-700 rounded text-[10px]"
+                      className="px-2 py-0.5 border border-[#94A3B8] bg-white text-slate-800 rounded-[2px] text-[10px]"
                     >
                       Replace Sys ODU
                     </button>
@@ -1259,9 +1261,9 @@ export const EquipmentDesigner: React.FC<EquipmentDesignerProps> = ({
           </div>
         )}
 
-        {/* CAD Utility & Mode Sub-bar */}
-        <div className="px-3 py-1.5 bg-[#082240] flex flex-wrap items-center justify-between gap-3 text-xs">
-          <div className="flex flex-wrap items-center gap-1.5">
+        {/* Classic Cool-Grey CAD Utility & Mode Sub-bar */}
+        <div className="px-2.5 py-1 bg-[#DDE2E9] text-slate-900 border-t border-[#94A3B8] flex flex-wrap items-center justify-between gap-2 text-[11.5px]">
+          <div className="flex flex-wrap items-center gap-1">
             <button
               type="button"
               onClick={() => {
@@ -1269,28 +1271,32 @@ export const EquipmentDesigner: React.FC<EquipmentDesignerProps> = ({
                 setPipeDraftStart(null);
                 setPipeWaypoints([]);
               }}
-              className={`px-2.5 py-1 rounded inline-flex items-center gap-1 ${
-                tool.kind === 'select' ? 'bg-sky-600 text-white' : 'bg-white/10 hover:bg-white/20'
+              className={`px-2 py-0.5 rounded-[2px] border inline-flex items-center gap-1 font-medium ${
+                tool.kind === 'select'
+                  ? 'bg-[#001B6B] text-white border-[#001B6B]'
+                  : 'bg-white text-slate-800 border-[#94A3B8] hover:bg-slate-100'
               }`}
             >
-              <MousePointer className="w-3.5 h-3.5" />
+              <MousePointer className="w-3 h-3" />
               Select
             </button>
             <button
               type="button"
               onClick={() => setTool({ kind: 'pan' })}
-              className={`px-2.5 py-1 rounded inline-flex items-center gap-1 ${
-                tool.kind === 'pan' ? 'bg-sky-600 text-white' : 'bg-white/10 hover:bg-white/20'
+              className={`px-2 py-0.5 rounded-[2px] border inline-flex items-center gap-1 font-medium ${
+                tool.kind === 'pan'
+                  ? 'bg-[#001B6B] text-white border-[#001B6B]'
+                  : 'bg-white text-slate-800 border-[#94A3B8] hover:bg-slate-100'
               }`}
             >
-              <Hand className="w-3.5 h-3.5" />
+              <Hand className="w-3 h-3" />
               Pan
             </button>
 
             {/* Active Equipment Model Picker + Keep Tool toggle */}
             {tool.kind === 'place_equipment' && (
-              <div className="inline-flex items-center gap-1.5 bg-sky-900/80 border border-sky-400/50 rounded px-2 py-0.5">
-                <span className="text-[11px] text-sky-200">Model:</span>
+              <div className="inline-flex items-center gap-1.5 bg-[#ECEEF2] border border-[#001B6B] rounded-[2px] px-1.5 py-0.5">
+                <span className="text-[11px] font-semibold text-[#001B6B]">Model:</span>
                 <select
                   value={tool.modelNumber}
                   onChange={(e) => {
@@ -1303,7 +1309,7 @@ export const EquipmentDesigner: React.FC<EquipmentDesignerProps> = ({
                       });
                     }
                   }}
-                  className="bg-[#0B2C52] text-white text-xs rounded px-1.5 py-0.5 font-mono border border-sky-400/40"
+                  className="bg-white text-slate-900 text-[11px] rounded-[1px] px-1.5 py-0.5 font-mono border border-[#94A3B8]"
                 >
                   {placementCompatibleModels.map((m) => (
                     <option key={m.modelNumber} value={m.modelNumber}>
@@ -1313,11 +1319,12 @@ export const EquipmentDesigner: React.FC<EquipmentDesignerProps> = ({
                     </option>
                   ))}
                 </select>
-                <label className="inline-flex items-center gap-1 text-[11px] text-sky-100 cursor-pointer ml-1">
+                <label className="inline-flex items-center gap-1 text-[11px] text-slate-800 cursor-pointer ml-1">
                   <input
                     type="checkbox"
                     checked={keepToolActive}
                     onChange={(e) => setKeepToolActive(e.target.checked)}
+                    className="accent-[#001B6B]"
                   />
                   Multi-Place
                 </label>
@@ -1332,7 +1339,7 @@ export const EquipmentDesigner: React.FC<EquipmentDesignerProps> = ({
                   onChange={(e) =>
                     setTool({ kind: 'draw_pipe', pipeType: e.target.value as PipeType })
                   }
-                  className="bg-sky-700 text-white text-xs rounded px-2 py-1 border border-sky-400"
+                  className="bg-white text-slate-900 text-[11px] rounded-[2px] px-1.5 py-0.5 border border-[#001B6B] font-medium"
                 >
                   <option value="Liquid">Liquid Pipe</option>
                   <option value="Gas">Gas Pipe</option>
@@ -1360,10 +1367,10 @@ export const EquipmentDesigner: React.FC<EquipmentDesignerProps> = ({
                         setTool({ kind: 'draw_pipe', pipeType: 'Liquid' });
                       }
                     }}
-                    className={`px-1.5 py-1 rounded border text-[10.5px] font-medium ${
+                    className={`px-1.5 py-0.5 rounded-[2px] border text-[10.5px] font-medium ${
                       pipeRouting === mode.id
                         ? 'bg-amber-400 text-slate-950 border-amber-500 font-bold'
-                        : 'bg-sky-800/80 text-white border-sky-500/40 hover:bg-sky-700'
+                        : 'bg-white text-slate-800 border-[#94A3B8] hover:bg-slate-100'
                     }`}
                   >
                     {mode.label}
@@ -1375,26 +1382,28 @@ export const EquipmentDesigner: React.FC<EquipmentDesignerProps> = ({
             <button
               type="button"
               onClick={() => setShowDualLiquidGas((v) => !v)}
-              className={`px-2 py-1 rounded text-[11px] ${
-                showDualLiquidGas ? 'bg-sky-600 text-white' : 'bg-white/10 hover:bg-white/20'
+              className={`px-2 py-0.5 rounded-[2px] border text-[11px] font-medium ${
+                showDualLiquidGas
+                  ? 'bg-[#001B6B] text-white border-[#001B6B]'
+                  : 'bg-white text-slate-800 border-[#94A3B8] hover:bg-slate-100'
               }`}
               title="Toggle separate Liquid & Gas pipe lines on SLD"
             >
               Dual Liq/Gas
             </button>
 
-            <span className="text-white/20 mx-0.5">|</span>
+            <span className="text-[#94A3B8] mx-0.5">|</span>
 
             <button
               type="button"
               onClick={() => setTool({ kind: 'annotate', annKind: 'dimension' })}
-              className={`px-2 py-1 rounded inline-flex items-center gap-1 ${
+              className={`px-2 py-0.5 rounded-[2px] border inline-flex items-center gap-1 ${
                 tool.kind === 'annotate' && tool.annKind === 'dimension'
-                  ? 'bg-sky-600 text-white'
-                  : 'bg-white/10 hover:bg-white/20'
+                  ? 'bg-[#001B6B] text-white border-[#001B6B]'
+                  : 'bg-white text-slate-800 border-[#94A3B8] hover:bg-slate-100'
               }`}
             >
-              <Ruler className="w-3.5 h-3.5" />
+              <Ruler className="w-3 h-3" />
               Dim
             </button>
             <button
@@ -1403,16 +1412,16 @@ export const EquipmentDesigner: React.FC<EquipmentDesignerProps> = ({
                 setAnnTextInput('ø15.9 / ø9.5 mm');
                 setTool({ kind: 'annotate', annKind: 'text' });
               }}
-              className={`px-2 py-1 rounded inline-flex items-center gap-1 ${
+              className={`px-2 py-0.5 rounded-[2px] border inline-flex items-center gap-1 ${
                 tool.kind === 'annotate' &&
                 tool.annKind === 'text' &&
                 annTextInput.includes('ø')
-                  ? 'bg-sky-600 text-white'
-                  : 'bg-white/10 hover:bg-white/20'
+                  ? 'bg-[#001B6B] text-white border-[#001B6B]'
+                  : 'bg-white text-slate-800 border-[#94A3B8] hover:bg-slate-100'
               }`}
               title="Place Pipe Size Callout Label on Drawing"
             >
-              <Type className="w-3.5 h-3.5" />
+              <Type className="w-3 h-3" />
               Pipe Label
             </button>
             <button
@@ -1421,16 +1430,16 @@ export const EquipmentDesigner: React.FC<EquipmentDesignerProps> = ({
                 setAnnTextInput(selectedItem?.equipmentId || 'IDU-TAG');
                 setTool({ kind: 'annotate', annKind: 'text' });
               }}
-              className={`px-2 py-1 rounded inline-flex items-center gap-1 ${
+              className={`px-2 py-0.5 rounded-[2px] border inline-flex items-center gap-1 ${
                 tool.kind === 'annotate' &&
                 tool.annKind === 'text' &&
                 !annTextInput.includes('ø')
-                  ? 'bg-sky-600 text-white'
-                  : 'bg-white/10 hover:bg-white/20'
+                  ? 'bg-[#001B6B] text-white border-[#001B6B]'
+                  : 'bg-white text-slate-800 border-[#94A3B8] hover:bg-slate-100'
               }`}
               title="Place Equipment Label on Drawing"
             >
-              <Type className="w-3.5 h-3.5" />
+              <Type className="w-3 h-3" />
               Equip Label
             </button>
             {tool.kind === 'annotate' && (
@@ -1439,7 +1448,7 @@ export const EquipmentDesigner: React.FC<EquipmentDesignerProps> = ({
                 value={annTextInput}
                 onChange={(e) => setAnnTextInput(e.target.value)}
                 placeholder="Label text..."
-                className="bg-white text-slate-900 px-2 py-0.5 rounded text-xs w-28"
+                className="bg-white border border-[#94A3B8] text-slate-900 px-2 py-0.5 rounded-[2px] text-[11px] w-28"
               />
             )}
 
@@ -1458,49 +1467,49 @@ export const EquipmentDesigner: React.FC<EquipmentDesignerProps> = ({
                     setSelectedRecordIds([]);
                   }
                 }}
-                className="px-2.5 py-1 rounded bg-red-600 hover:bg-red-500 text-white font-semibold inline-flex items-center gap-1"
+                className="px-2 py-0.5 rounded-[2px] border border-red-700 bg-red-600 hover:bg-red-700 text-white font-semibold inline-flex items-center gap-1"
                 title="Delete Selected Equipment or Pipe (Delete / Backspace)"
               >
-                <Trash2 className="w-3.5 h-3.5" />
+                <Trash2 className="w-3 h-3" />
                 Delete
               </button>
             )}
 
-            <span className="text-white/20 mx-0.5">|</span>
+            <span className="text-[#94A3B8] mx-0.5">|</span>
 
             <button
               type="button"
               onClick={onUndo}
               disabled={!canUndo}
-              className="px-2 py-1 rounded bg-white/10 hover:bg-white/20 disabled:opacity-35"
+              className="px-1.5 py-0.5 rounded-[2px] border border-[#94A3B8] bg-white hover:bg-slate-100 disabled:opacity-40"
               title="Undo (Ctrl+Z)"
             >
-              <Undo2 className="w-3.5 h-3.5" />
+              <Undo2 className="w-3 h-3" />
             </button>
             <button
               type="button"
               onClick={onRedo}
               disabled={!canRedo}
-              className="px-2 py-1 rounded bg-white/10 hover:bg-white/20 disabled:opacity-35"
+              className="px-1.5 py-0.5 rounded-[2px] border border-[#94A3B8] bg-white hover:bg-slate-100 disabled:opacity-40"
               title="Redo (Ctrl+Y)"
             >
-              <Redo2 className="w-3.5 h-3.5" />
+              <Redo2 className="w-3 h-3" />
             </button>
 
-            <span className="text-white/20 mx-0.5">|</span>
+            <span className="text-[#94A3B8] mx-0.5">|</span>
 
             <button
               type="button"
               onClick={() => setZoom((z) => Math.max(0.25, Number((z - 0.15).toFixed(2))))}
-              className="px-1.5 py-1 rounded bg-white/10 hover:bg-white/20"
+              className="px-1.5 py-0.5 rounded-[2px] border border-[#94A3B8] bg-white hover:bg-slate-100"
               title="Zoom Out"
             >
-              <ZoomOut className="w-3.5 h-3.5" />
+              <ZoomOut className="w-3 h-3" />
             </button>
             <button
               type="button"
               onClick={handleResetView}
-              className="px-2 py-1 rounded bg-white/10 hover:bg-white/20 font-mono text-[11px] tabular-nums inline-flex items-center gap-1"
+              className="px-2 py-0.5 rounded-[2px] border border-[#94A3B8] bg-white hover:bg-slate-100 font-mono text-[11px] tabular-nums inline-flex items-center gap-1"
               title="Reset View (100% Zoom)"
             >
               <RotateCcw className="w-3 h-3" />
@@ -1509,15 +1518,15 @@ export const EquipmentDesigner: React.FC<EquipmentDesignerProps> = ({
             <button
               type="button"
               onClick={() => setZoom((z) => Math.min(2.2, Number((z + 0.15).toFixed(2))))}
-              className="px-1.5 py-1 rounded bg-white/10 hover:bg-white/20"
+              className="px-1.5 py-0.5 rounded-[2px] border border-[#94A3B8] bg-white hover:bg-slate-100"
               title="Zoom In"
             >
-              <ZoomIn className="w-3.5 h-3.5" />
+              <ZoomIn className="w-3 h-3" />
             </button>
             <button
               type="button"
               onClick={handleZoomToFit}
-              className="px-2 py-1 rounded bg-white/10 hover:bg-white/20 inline-flex items-center gap-1 text-[11px]"
+              className="px-2 py-0.5 rounded-[2px] border border-[#94A3B8] bg-white hover:bg-slate-100 inline-flex items-center gap-1 text-[11px]"
               title="Zoom to Fit / Fit All Drawing"
             >
               <Maximize2 className="w-3 h-3" />
@@ -1527,32 +1536,65 @@ export const EquipmentDesigner: React.FC<EquipmentDesignerProps> = ({
             <button
               type="button"
               onClick={onToggleGrid}
-              className={`px-2 py-1 rounded inline-flex items-center gap-1 ${
-                project.drawingSettings.gridEnabled ? 'bg-sky-600 text-white' : 'bg-white/10'
+              className={`px-2 py-0.5 rounded-[2px] border inline-flex items-center gap-1 ${
+                project.drawingSettings.gridEnabled
+                  ? 'bg-[#001B6B] text-white border-[#001B6B]'
+                  : 'bg-white text-slate-800 border-[#94A3B8] hover:bg-slate-100'
               }`}
             >
-              <Grid className="w-3.5 h-3.5" />
+              <Grid className="w-3 h-3" />
               Grid
             </button>
             <button
               type="button"
               onClick={onToggleSnap}
-              className={`px-2 py-1 rounded text-[11px] ${
-                project.drawingSettings.snapToGrid ? 'bg-sky-600 text-white' : 'bg-white/10'
+              className={`px-2 py-0.5 rounded-[2px] border text-[11px] ${
+                project.drawingSettings.snapToGrid
+                  ? 'bg-[#001B6B] text-white border-[#001B6B]'
+                  : 'bg-white text-slate-800 border-[#94A3B8] hover:bg-slate-100'
               }`}
             >
               Snap
             </button>
           </div>
 
-          <div className="flex items-center gap-2 text-[11px] font-mono text-sky-200 tabular-nums">
-            <span>
-              Mode: <strong className="text-white">{activeSystem?.systemMode || project.details.designCondition.systemType}</strong>
-            </span>
+          <div className="flex flex-wrap items-center gap-1.5 text-[11px] tabular-nums">
+            <button
+              type="button"
+              onClick={() => setShowLeftPanel((v) => !v)}
+              className={`px-2 py-0.5 rounded-[2px] border inline-flex items-center gap-1 font-medium ${
+                showLeftPanel
+                  ? 'bg-[#001B6B] text-white border-[#001B6B]'
+                  : 'bg-white text-slate-800 border-[#94A3B8] hover:bg-slate-100'
+              }`}
+              title="Toggle Left Project & System Explorer"
+            >
+              <PanelLeft className="w-3 h-3" />
+              Project Panel
+            </button>
+            <button
+              type="button"
+              onClick={() => setShowInspector((v) => !v)}
+              className={`px-2 py-0.5 rounded-[2px] border inline-flex items-center gap-1 font-medium ${
+                showInspector
+                  ? 'bg-[#001B6B] text-white border-[#001B6B]'
+                  : selectedItem || selectedPipe
+                  ? 'bg-amber-100 text-[#001B6B] border-amber-500 font-semibold'
+                  : 'bg-white text-slate-800 border-[#94A3B8] hover:bg-slate-100'
+              }`}
+              title="Toggle Right Properties Inspector (or double-click any equipment symbol)"
+            >
+              <PanelRight className="w-3 h-3" />
+              {selectedItem
+                ? `Properties (${selectedItem.equipmentId})`
+                : selectedPipe
+                ? `Properties (${selectedPipe.pipeId})`
+                : 'Properties'}
+            </button>
             <button
               type="button"
               onClick={onOpenDischargeSelection}
-              className="px-2 py-0.5 rounded bg-white/10 hover:bg-white/20 text-white border border-white/25"
+              className="px-2 py-0.5 rounded-[2px] bg-white hover:bg-slate-100 text-[#001B6B] font-semibold border border-[#94A3B8]"
               title="Switch Top Discharge / Side Discharge Outdoor Unit Lineup"
             >
               {project.details.dischargeType}
@@ -1563,25 +1605,25 @@ export const EquipmentDesigner: React.FC<EquipmentDesignerProps> = ({
 
       {/* Category Product Spec & Drag Strip when an HVAC Product Tool is active */}
       {tool.kind === 'place_equipment' && placementCompatibleModels.length > 0 && (
-        <div className="bg-white border border-slate-200 rounded-md px-3 py-2 flex items-center gap-3 overflow-x-auto text-xs">
-          <div className="shrink-0 flex items-center gap-2 pr-3 border-r border-slate-200">
-            <div className="p-1 bg-slate-50 border border-slate-200 rounded">
+        <div className="bg-[#ECEEF2] border border-[#94A3B8] rounded-[2px] px-2.5 py-1.5 flex items-center gap-3 overflow-x-auto text-xs">
+          <div className="shrink-0 flex items-center gap-2 pr-3 border-r border-[#94A3B8]">
+            <div className="p-1 bg-white border border-[#94A3B8] rounded-[1px]">
               <ProductThumb
                 type={tool.typeName}
                 category={tool.category}
                 imageDataUrl={catalogByModel.get(tool.modelNumber)?.imageDataUrl}
-                size={32}
+                size={30}
               />
             </div>
             <div>
-              <div className="font-bold text-[#0B2C52]">{tool.label}</div>
-              <div className="text-[10.5px] text-slate-500">
+              <div className="font-bold text-[#001B6B]">{tool.label}</div>
+              <div className="text-[10.5px] text-slate-600">
                 {placementCompatibleModels.length} model(s) · {project.details.dischargeType}
               </div>
             </div>
           </div>
 
-          <div className="flex items-center gap-2 overflow-x-auto py-0.5">
+          <div className="flex items-center gap-1.5 overflow-x-auto py-0.5">
             {placementCompatibleModels.map((m) => {
               const selectedModel = m.modelNumber === tool.modelNumber;
               return (
@@ -1611,10 +1653,10 @@ export const EquipmentDesigner: React.FC<EquipmentDesignerProps> = ({
                     })
                   }
                   title="Click to select or drag directly onto canvas"
-                  className={`shrink-0 px-2.5 py-1.5 rounded border cursor-grab active:cursor-grabbing transition-colors min-w-[165px] ${
+                  className={`shrink-0 px-2.5 py-1 rounded-[2px] border cursor-grab active:cursor-grabbing transition-colors min-w-[160px] ${
                     selectedModel
-                      ? 'border-[#0052A5] bg-blue-50/70'
-                      : 'border-slate-200 bg-slate-50/50 hover:border-slate-300'
+                      ? 'border-[#001B6B] bg-white ring-1 ring-[#001B6B]'
+                      : 'border-[#94A3B8] bg-white/80 hover:bg-white'
                   }`}
                 >
                   <div className="flex items-center justify-between gap-2">
@@ -1629,7 +1671,7 @@ export const EquipmentDesigner: React.FC<EquipmentDesignerProps> = ({
                         : m.type}
                     </span>
                   </div>
-                  <div className="text-[10px] text-slate-500 truncate mt-0.5">
+                  <div className="text-[10px] text-slate-600 truncate mt-0.5">
                     {m.dimensionsMm ? `Dim: ${m.dimensionsMm}mm` : m.electricalSpec || m.description}
                     {m.nominalPipeLiquidMm && m.nominalPipeGasMm
                       ? ` · Ø${m.nominalPipeLiquidMm}/${m.nominalPipeGasMm}`
@@ -1772,12 +1814,12 @@ export const EquipmentDesigner: React.FC<EquipmentDesignerProps> = ({
         </div>
       )}
 
-      {/* Main Split: Collapsible Left Project Panel + Expandable White CAD Workspace + Resizable Properties Inspector */}
+      {/* Main Split: Collapsible Left Project Panel + Full-Width Expandable White CAD Sheet + Collapsible Right Inspector */}
       <div className="flex flex-col lg:flex-row gap-0 items-stretch bg-[#ECEEF2] border border-[#94A3B8] rounded-[2px] overflow-hidden">
         {/* Left-Side Project Panel (Collapsible) */}
-        {showLeftPanel ? (
-          <aside className="hidden lg:flex w-60 shrink-0 border-r border-[#94A3B8] bg-[#ECEEF2] flex-col max-h-[calc(100vh-205px)] min-h-[580px]">
-            <div className="px-3 py-2 bg-[#0B2C52] text-white flex items-center justify-between text-xs">
+        {showLeftPanel && (
+          <aside className="hidden lg:flex w-60 shrink-0 border-r border-[#94A3B8] bg-[#ECEEF2] flex-col max-h-[calc(100vh-190px)] min-h-[560px]">
+            <div className="px-3 py-1.5 bg-[#001B6B] text-white flex items-center justify-between text-xs">
               <span className="font-semibold">Project Panel</span>
               <button
                 type="button"
@@ -1789,9 +1831,9 @@ export const EquipmentDesigner: React.FC<EquipmentDesignerProps> = ({
               </button>
             </div>
 
-            <div className="p-3 overflow-y-auto flex-1 space-y-3 text-xs">
+            <div className="p-2.5 overflow-y-auto flex-1 space-y-2.5 text-xs">
               {/* Project Summary */}
-              <div className="bg-white border border-slate-200 rounded p-2.5 space-y-1">
+              <div className="bg-white border border-[#94A3B8] rounded-[2px] p-2.5 space-y-1">
                 <div className="font-bold text-slate-900 truncate" title={project.details.projectName}>
                   {project.details.projectName || 'Untitled Project'}
                 </div>
@@ -1811,16 +1853,16 @@ export const EquipmentDesigner: React.FC<EquipmentDesignerProps> = ({
               </div>
 
               {/* Active Outdoor Unit Discharge Type */}
-              <div className="bg-white border border-slate-200 rounded p-2.5 space-y-1.5">
+              <div className="bg-white border border-[#94A3B8] rounded-[2px] p-2.5 space-y-1.5">
                 <div className="text-[10.5px] font-semibold uppercase tracking-wide text-slate-500">
                   Outdoor Unit Type
                 </div>
                 <div className="flex items-center justify-between gap-2">
-                  <span className="font-semibold text-[#0B2C52]">{project.details.dischargeType}</span>
+                  <span className="font-semibold text-[#001B6B]">{project.details.dischargeType}</span>
                   <button
                     type="button"
                     onClick={onOpenDischargeSelection}
-                    className="px-2 py-0.5 text-[11px] border border-[#0052A5] text-[#0052A5] hover:bg-blue-50 rounded font-medium"
+                    className="px-2 py-0.5 text-[11px] border border-[#001B6B] text-[#001B6B] hover:bg-blue-50 rounded-[2px] font-medium"
                   >
                     Switch
                   </button>
@@ -1851,10 +1893,10 @@ export const EquipmentDesigner: React.FC<EquipmentDesignerProps> = ({
                         key={sys.id}
                         type="button"
                         onClick={() => onSelectSystem(sys.id)}
-                        className={`w-full text-left px-2.5 py-1.5 rounded border transition-colors ${
+                        className={`w-full text-left px-2 py-1.5 rounded-[2px] border transition-colors ${
                           active
-                            ? 'bg-[#0052A5] text-white border-[#0052A5]'
-                            : 'bg-white text-slate-800 border-slate-200 hover:bg-slate-100'
+                            ? 'bg-[#001B6B] text-white border-[#001B6B]'
+                            : 'bg-white text-slate-800 border-[#94A3B8] hover:bg-slate-100'
                         }`}
                       >
                         <div className="flex items-center justify-between font-medium">
@@ -1862,7 +1904,7 @@ export const EquipmentDesigner: React.FC<EquipmentDesignerProps> = ({
                         </div>
                         <div
                           className={`text-[10px] tabular-nums ${
-                            active ? 'text-blue-100' : 'text-slate-500'
+                            active ? 'text-sky-200' : 'text-slate-500'
                           }`}
                         >
                           {sysCap
@@ -1881,7 +1923,7 @@ export const EquipmentDesigner: React.FC<EquipmentDesignerProps> = ({
                   Drawing Components ({visibleEquipment.length})
                 </div>
                 {visibleEquipment.length === 0 ? (
-                  <div className="text-[11px] text-slate-400 italic py-2">
+                  <div className="text-[11px] text-slate-500 italic py-2">
                     No equipment placed yet. Select or drag a tool above.
                   </div>
                 ) : (
@@ -1891,10 +1933,10 @@ export const EquipmentDesigner: React.FC<EquipmentDesignerProps> = ({
                       return (
                         <div
                           key={eq.recordId}
-                          className={`px-2 py-1 rounded border flex items-center justify-between gap-1.5 text-[11px] ${
+                          className={`px-2 py-1 rounded-[2px] border flex items-center justify-between gap-1.5 text-[11px] ${
                             isSel
-                              ? 'border-[#0052A5] bg-blue-50'
-                              : 'border-slate-200 bg-white hover:bg-slate-50'
+                              ? 'border-[#001B6B] bg-blue-50'
+                              : 'border-[#94A3B8] bg-white hover:bg-slate-50'
                           }`}
                         >
                           <button
@@ -1930,12 +1972,12 @@ export const EquipmentDesigner: React.FC<EquipmentDesignerProps> = ({
               </div>
             </div>
 
-            <div className="p-2.5 border-t border-slate-200 bg-white space-y-1.5 text-xs">
+            <div className="p-2.5 border-t border-[#94A3B8] bg-[#DDE2E9] space-y-1.5 text-xs">
               {onOpenCapacitySelection && (
                 <button
                   type="button"
                   onClick={onOpenCapacitySelection}
-                  className="w-full py-1.5 px-2.5 bg-[#0052A5] hover:bg-[#004185] text-white rounded font-medium inline-flex items-center justify-center gap-1.5"
+                  className="w-full py-1.5 px-2.5 bg-[#0052A5] hover:bg-[#004185] text-white rounded-[2px] font-medium inline-flex items-center justify-center gap-1.5"
                 >
                   <Sliders className="w-3.5 h-3.5" />
                   Capacity &amp; Refnet Selection
@@ -1944,71 +1986,60 @@ export const EquipmentDesigner: React.FC<EquipmentDesignerProps> = ({
               <button
                 type="button"
                 onClick={onAutoArrangeLayout}
-                className="w-full py-1.5 px-2.5 border border-slate-300 hover:bg-slate-50 text-slate-800 rounded font-medium inline-flex items-center justify-center gap-1.5"
+                className="w-full py-1.5 px-2.5 border border-[#94A3B8] bg-white hover:bg-slate-100 text-slate-800 rounded-[2px] font-medium inline-flex items-center justify-center gap-1.5"
               >
-                <LayoutGrid className="w-3.5 h-3.5 text-[#0052A5]" />
+                <LayoutGrid className="w-3.5 h-3.5 text-[#001B6B]" />
                 Auto-Tidy Layout
               </button>
               <button
                 type="button"
                 onClick={onPrintDrawing}
-                className="w-full py-1.5 px-2.5 bg-[#001B6B] hover:bg-[#0B2C52] text-white rounded font-medium inline-flex items-center justify-center gap-1.5"
+                className="w-full py-1.5 px-2.5 bg-[#001B6B] hover:bg-[#0B2C52] text-white rounded-[2px] font-medium inline-flex items-center justify-center gap-1.5"
               >
                 <Printer className="w-3.5 h-3.5" />
                 Print Drawing
               </button>
             </div>
           </aside>
-        ) : (
-          <div className="hidden lg:flex flex-col items-center py-2 px-1 border-r border-slate-200 bg-slate-50">
-            <button
-              type="button"
-              onClick={() => setShowLeftPanel(true)}
-              className="p-1 rounded hover:bg-slate-200 text-slate-700"
-              title="Expand Left Project Panel"
-            >
-              <ChevronRight className="w-4 h-4" />
-            </button>
-          </div>
         )}
 
         {/* CAD Drawing Area */}
         <div className="flex-1 min-w-0 flex flex-col">
           {/* Sub-View Switcher + System Sheet Tabs */}
-          <div className="px-3.5 py-2 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2 text-xs">
+          <div className="px-3 py-1.5 bg-[#ECEEF2] border-b border-[#94A3B8] flex flex-wrap items-center justify-between gap-2 text-xs">
             <div className="flex flex-wrap items-center gap-2">
-              <div className="inline-flex bg-slate-200/70 p-0.5 rounded">
+              <div className="inline-flex border border-[#94A3B8] rounded-[2px] overflow-hidden bg-white">
                 <button
                   type="button"
                   onClick={() => setDrawingMode('sld')}
-                  className={`px-3 py-1 rounded text-xs font-medium inline-flex items-center gap-1.5 ${
-                    drawingMode === 'sld' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600'
+                  className={`px-2.5 py-0.5 text-[11px] font-medium inline-flex items-center gap-1 ${
+                    drawingMode === 'sld' ? 'bg-[#001B6B] text-white' : 'text-slate-700 hover:bg-slate-100'
                   }`}
                 >
-                  <GitBranch className="w-3.5 h-3.5" />
+                  <GitBranch className="w-3 h-3" />
                   SLD Diagram
                 </button>
                 <button
                   type="button"
                   onClick={() => setDrawingMode('floor')}
-                  className={`px-3 py-1 rounded text-xs font-medium inline-flex items-center gap-1.5 ${
-                    drawingMode === 'floor' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600'
+                  className={`px-2.5 py-0.5 text-[11px] font-medium inline-flex items-center gap-1 border-l border-[#94A3B8] ${
+                    drawingMode === 'floor' ? 'bg-[#001B6B] text-white' : 'text-slate-700 hover:bg-slate-100'
                   }`}
                 >
-                  <Layers className="w-3.5 h-3.5" />
+                  <Layers className="w-3 h-3" />
                   Floor Layout
                 </button>
               </div>
 
               {/* System Sheet Tabs */}
-              <div className="inline-flex items-center gap-1 border-l border-slate-300 pl-2">
+              <div className="inline-flex items-center gap-1 border-l border-[#94A3B8] pl-2">
                 <button
                   type="button"
                   onClick={() => onSelectSystem('ALL')}
-                  className={`px-2 py-1 rounded text-[11px] font-medium ${
+                  className={`px-2 py-0.5 rounded-[2px] border text-[11px] font-medium ${
                     selectedSystemId === 'ALL'
-                      ? 'bg-[#0B2C52] text-white'
-                      : 'bg-white border border-slate-200 text-slate-700 hover:bg-slate-100'
+                      ? 'bg-[#001B6B] text-white border-[#001B6B]'
+                      : 'bg-white border-[#94A3B8] text-slate-700 hover:bg-slate-100'
                   }`}
                 >
                   All
@@ -2018,10 +2049,10 @@ export const EquipmentDesigner: React.FC<EquipmentDesignerProps> = ({
                     key={sys.id}
                     type="button"
                     onClick={() => onSelectSystem(sys.id)}
-                    className={`px-2 py-1 rounded text-[11px] font-medium ${
+                    className={`px-2 py-0.5 rounded-[2px] border text-[11px] font-medium ${
                       selectedSystemId === sys.id
-                        ? 'bg-[#0052A5] text-white'
-                        : 'bg-white border border-slate-200 text-slate-700 hover:bg-slate-100'
+                        ? 'bg-[#001B6B] text-white border-[#001B6B]'
+                        : 'bg-white border-[#94A3B8] text-slate-700 hover:bg-slate-100'
                     }`}
                   >
                     Sys {sys.systemNumber}
@@ -2030,10 +2061,10 @@ export const EquipmentDesigner: React.FC<EquipmentDesignerProps> = ({
                 <button
                   type="button"
                   onClick={onNewSystem}
-                  className="px-1.5 py-1 rounded bg-white border border-slate-200 text-slate-700 hover:bg-slate-100"
+                  className="px-1.5 py-0.5 rounded-[2px] bg-white border border-[#94A3B8] text-slate-700 hover:bg-slate-100"
                   title="Add New VRF System"
                 >
-                  <Plus className="w-3.5 h-3.5" />
+                  <Plus className="w-3 h-3" />
                 </button>
               </div>
 
@@ -2041,7 +2072,7 @@ export const EquipmentDesigner: React.FC<EquipmentDesignerProps> = ({
                 <select
                   value={activeFloor}
                   onChange={(e) => setActiveFloor(e.target.value)}
-                  className="text-xs border border-slate-200 rounded px-2 py-1 bg-white"
+                  className="text-[11px] border border-[#94A3B8] rounded-[2px] px-2 py-0.5 bg-white"
                 >
                   <option value="ALL">All Floors</option>
                   {floors.map((fl) => (
@@ -2053,8 +2084,8 @@ export const EquipmentDesigner: React.FC<EquipmentDesignerProps> = ({
               )}
             </div>
 
-            <div className="text-[11px] text-slate-500 tabular-nums">
-              {placedItems.length} node(s) · {visiblePipes.length} pipe(s) · Shift+Click or drag box to multi-select
+            <div className="text-[11px] text-slate-600 tabular-nums">
+              {placedItems.length} node(s) · {visiblePipes.length} pipe(s) · Double-click node for Properties
             </div>
           </div>
 
@@ -2062,7 +2093,7 @@ export const EquipmentDesigner: React.FC<EquipmentDesignerProps> = ({
           <div className="relative flex-1 min-h-0 flex flex-col">
             <div
               ref={canvasViewportRef}
-              className={`relative h-[calc(100vh-265px)] min-h-[520px] w-full overflow-auto select-none bg-white ${
+              className={`relative h-[calc(100vh-232px)] min-h-[560px] w-full overflow-auto select-none bg-white ${
                 tool.kind === 'pan'
                   ? 'cursor-grab active:cursor-grabbing'
                   : tool.kind !== 'select'
@@ -2517,6 +2548,13 @@ export const EquipmentDesigner: React.FC<EquipmentDesignerProps> = ({
                         handlePortClick(item, e);
                       }
                     }}
+                    onDoubleClick={(e) => {
+                      e.stopPropagation();
+                      onSelectHighlight(item.recordId);
+                      setSelectedRecordIds([item.recordId]);
+                      setSelectedPipeId(null);
+                      setShowInspector(true);
+                    }}
                     onClick={(e) => {
                       e.stopPropagation();
                       if (tool.kind === 'draw_pipe') {
@@ -2530,7 +2568,7 @@ export const EquipmentDesigner: React.FC<EquipmentDesignerProps> = ({
                     style={{
                       transform: `translate(${posX}px, ${posY}px) rotate(${item.rotationDeg || 0}deg)`,
                     }}
-                    className={`group absolute top-0 left-0 w-[124px] rounded border px-2 py-1.5 bg-white transition-shadow ${
+                    className={`group absolute top-0 left-0 w-[124px] rounded-[1px] border-[1.5px] px-2 py-1 bg-white ${
                       tool.kind === 'draw_pipe'
                         ? 'cursor-crosshair'
                         : tool.kind === 'select' || tool.kind === 'place_equipment'
@@ -2538,28 +2576,28 @@ export const EquipmentDesigner: React.FC<EquipmentDesignerProps> = ({
                         : 'cursor-pointer'
                     } ${
                       isSelected
-                        ? 'ring-2 ring-[#0052A5] border-[#0052A5] shadow-md z-20'
-                        : 'border-slate-300 hover:border-[#0052A5] z-10'
-                    } ${hasError ? 'border-red-500 bg-red-50/90' : ''}`}
+                        ? 'ring-2 ring-[#001B6B] border-[#001B6B] z-20'
+                        : 'border-[#334155] hover:border-[#001B6B] z-10'
+                    } ${hasError ? 'border-red-600 bg-red-50/90' : ''}`}
                   >
                     <button
                       type="button"
                       onClick={(e) => handlePortClick(item, e)}
                       title={`Connection Port (${item.equipmentId})`}
-                      className={`absolute -left-1.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 rounded-full border border-white transition-transform ${
+                      className={`absolute -left-1.5 top-1/2 -translate-y-1/2 w-3 h-3 rounded-full border border-white transition-transform ${
                         pipeDraftStart?.equipmentId === item.equipmentId
-                          ? 'bg-sky-500 scale-125'
-                          : 'bg-[#0052A5] opacity-80 group-hover:opacity-100'
+                          ? 'bg-amber-400 scale-125'
+                          : 'bg-[#001B6B] opacity-75 group-hover:opacity-100'
                       }`}
                     />
                     <button
                       type="button"
                       onClick={(e) => handlePortClick(item, e)}
                       title={`Connection Port (${item.equipmentId})`}
-                      className={`absolute -right-1.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 rounded-full border border-white transition-transform ${
+                      className={`absolute -right-1.5 top-1/2 -translate-y-1/2 w-3 h-3 rounded-full border border-white transition-transform ${
                         pipeDraftStart?.equipmentId === item.equipmentId
-                          ? 'bg-sky-500 scale-125'
-                          : 'bg-[#0052A5] opacity-80 group-hover:opacity-100'
+                          ? 'bg-amber-400 scale-125'
+                          : 'bg-[#001B6B] opacity-75 group-hover:opacity-100'
                       }`}
                     />
 
@@ -2568,34 +2606,32 @@ export const EquipmentDesigner: React.FC<EquipmentDesignerProps> = ({
                         type={item.type}
                         category={item.category}
                         imageDataUrl={catalogByModel.get(item.modelNumber)?.imageDataUrl}
-                        size={22}
+                        size={24}
                       />
                       <div className="min-w-0 flex-1">
                         <div className="flex items-center justify-between gap-1">
-                          <span className="font-mono text-[10px] font-bold text-slate-900 truncate">
+                          <span className="font-mono text-[10px] font-bold text-[#001B6B] truncate">
                             {item.equipmentId}
                           </span>
-                          {hasError ? (
+                          {hasError && (
                             <AlertTriangle className="w-3 h-3 text-red-600 shrink-0" />
-                          ) : (
-                            <CheckCircle2 className="w-3 h-3 text-emerald-600 shrink-0" />
                           )}
                         </div>
                         {project.uom.showModelTags && (
-                          <div className="text-[10px] font-medium text-slate-700 truncate">
+                          <div className="text-[10px] font-medium text-slate-800 truncate font-mono">
                             {item.modelNumber}
                           </div>
                         )}
                       </div>
                     </div>
 
-                    <div className="mt-1 flex items-center justify-between text-[9.5px] text-slate-600 tabular-nums border-t border-slate-100 pt-0.5">
-                      <span className="truncate font-semibold text-[#001B6B]">
+                    <div className="mt-1 flex items-center justify-between text-[9.5px] text-slate-700 tabular-nums border-t border-slate-200 pt-0.5">
+                      <span className="truncate font-bold text-[#001B6B]">
                         {item.capacityKw > 0
                           ? `${(item.capacityKw / 3.517).toFixed(2)} TR`
                           : item.type}
                       </span>
-                      <span className="text-[9px] text-slate-500">
+                      <span className="text-[9px] font-mono text-slate-600">
                         {item.pipeLengthM !== undefined
                           ? `${item.pipeLengthM}m`
                           : item.hp
@@ -2603,7 +2639,7 @@ export const EquipmentDesigner: React.FC<EquipmentDesignerProps> = ({
                           : ''}
                       </span>
                     </div>
-                    <div className="text-[8.5px] text-slate-500 truncate leading-tight">
+                    <div className="text-[8.5px] text-slate-600 truncate leading-tight">
                       {item.floor} / {item.room}
                     </div>
                   </div>
@@ -2724,33 +2760,45 @@ export const EquipmentDesigner: React.FC<EquipmentDesignerProps> = ({
           </div>
         </div>
 
-        {/* Resizable Splitter Handle */}
-        <div
-          onMouseDown={() => setResizingPanel(true)}
-          className="hidden lg:block w-1.5 bg-[#DDE2E9] hover:bg-[#0052A5] cursor-col-resize transition-colors border-l border-r border-[#94A3B8]"
-          title="Drag to resize properties panel"
-        />
-
-        {/* Right Resizable Properties Inspector */}
-        <aside
-          className="w-full lg:w-[var(--inspector-w)] shrink-0 p-3.5 bg-[#ECEEF2] overflow-y-auto max-h-[calc(100vh-205px)] min-h-[580px]"
-          ref={(el) => {
-            if (el) el.style.setProperty('--inspector-w', `${inspectorWidth}px`);
-          }}
-        >
-          {selectedPipe ? (
-            <div className="space-y-3 text-xs">
-              <div className="pb-2 border-b border-slate-100 flex items-center justify-between">
-                <div>
-                  <div className="text-[11px] text-slate-500">Refrigerant Pipe Properties</div>
-                  <h3 className="text-sm font-bold font-mono text-slate-900">
-                    {selectedPipe.pipeId}
-                  </h3>
-                </div>
-                <span className="font-mono text-[11px] font-semibold text-[#0052A5]">
-                  {selectedPipe.fromEquipmentId} → {selectedPipe.toEquipmentId}
-                </span>
+        {/* Collapsible Right Resizable Properties Inspector */}
+        {showInspector && (
+          <>
+            <div
+              onMouseDown={() => setResizingPanel(true)}
+              className="hidden lg:block w-1.5 bg-[#DDE2E9] hover:bg-[#001B6B] cursor-col-resize transition-colors border-l border-r border-[#94A3B8]"
+              title="Drag to resize properties panel"
+            />
+            <aside
+              className="w-full lg:w-[var(--inspector-w)] shrink-0 bg-[#ECEEF2] overflow-y-auto max-h-[calc(100vh-190px)] min-h-[560px] flex flex-col"
+              ref={(el) => {
+                if (el) el.style.setProperty('--inspector-w', `${inspectorWidth}px`);
+              }}
+            >
+              <div className="px-3 py-1.5 bg-[#001B6B] text-white flex items-center justify-between text-xs shrink-0">
+                <span className="font-semibold">Properties Inspector</span>
+                <button
+                  type="button"
+                  onClick={() => setShowInspector(false)}
+                  className="text-white/80 hover:text-white"
+                  title="Close Properties Inspector"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
               </div>
+              <div className="p-3 overflow-y-auto flex-1">
+                {selectedPipe ? (
+                  <div className="space-y-3 text-xs">
+                    <div className="pb-2 border-b border-[#B8C2CC] flex items-center justify-between">
+                      <div>
+                        <div className="text-[11px] text-slate-500">Refrigerant Pipe Properties</div>
+                        <h3 className="text-sm font-bold font-mono text-slate-900">
+                          {selectedPipe.pipeId}
+                        </h3>
+                      </div>
+                      <span className="font-mono text-[11px] font-semibold text-[#001B6B]">
+                        {selectedPipe.fromEquipmentId} → {selectedPipe.toEquipmentId}
+                      </span>
+                    </div>
 
               <div className="space-y-2.5">
                 <div>
@@ -2835,7 +2883,7 @@ export const EquipmentDesigner: React.FC<EquipmentDesignerProps> = ({
 
                 <div className="grid grid-cols-2 gap-2">
                   <div>
-                    <label className="block text-[11px] text-slate-500 mb-1">
+                    <label className="block text-[11px] text-slate-600 mb-1">
                       Number of Elbows (Pcs)
                     </label>
                     <input
@@ -2848,11 +2896,11 @@ export const EquipmentDesigner: React.FC<EquipmentDesignerProps> = ({
                           elbowCount: Math.max(0, Math.round(Number(e.target.value) || 0)),
                         })
                       }
-                      className="w-full border border-slate-200 rounded px-2 py-1 font-mono"
+                      className="w-full border border-[#94A3B8] bg-white rounded-[2px] px-2 py-1 font-mono"
                     />
                   </div>
                   <div>
-                    <label className="block text-[11px] text-slate-500 mb-1">
+                    <label className="block text-[11px] text-slate-600 mb-1">
                       Branch Direction
                     </label>
                     <div className="grid grid-cols-2 gap-1">
@@ -2863,53 +2911,10 @@ export const EquipmentDesigner: React.FC<EquipmentDesignerProps> = ({
                           onClick={() =>
                             onUpdatePipe(selectedPipe.pipeId, { branchDirection: dir })
                           }
-                          className={`py-1 rounded border text-[11px] font-medium ${
+                          className={`py-1 rounded-[2px] border text-[11px] font-medium ${
                             (selectedPipe.branchDirection || 'Right') === dir
-                              ? 'bg-[#0052A5] text-white border-[#0052A5]'
-                              : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
-                          }`}
-                        >
-                          {dir}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-2 gap-2">
-                  <div>
-                    <label className="block text-[11px] text-slate-500 mb-1">
-                      Number of Elbows (Pcs)
-                    </label>
-                    <input
-                      type="number"
-                      min="0"
-                      step="1"
-                      value={selectedPipe.elbowCount ?? 0}
-                      onChange={(e) =>
-                        onUpdatePipe(selectedPipe.pipeId, {
-                          elbowCount: Math.max(0, Math.round(Number(e.target.value) || 0)),
-                        })
-                      }
-                      className="w-full border border-slate-200 rounded px-2 py-1 font-mono"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-[11px] text-slate-500 mb-1">
-                      Branch Direction
-                    </label>
-                    <div className="grid grid-cols-2 gap-1">
-                      {(['Right', 'Left'] as const).map((dir) => (
-                        <button
-                          key={dir}
-                          type="button"
-                          onClick={() =>
-                            onUpdatePipe(selectedPipe.pipeId, { branchDirection: dir })
-                          }
-                          className={`py-1 rounded border text-[11px] font-medium ${
-                            (selectedPipe.branchDirection || 'Right') === dir
-                              ? 'bg-[#0052A5] text-white border-[#0052A5]'
-                              : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
+                              ? 'bg-[#001B6B] text-white border-[#001B6B]'
+                              : 'bg-white text-slate-700 border-[#94A3B8] hover:bg-slate-50'
                           }`}
                         >
                           {dir}
@@ -3264,7 +3269,10 @@ export const EquipmentDesigner: React.FC<EquipmentDesignerProps> = ({
               </p>
             </div>
           )}
-        </aside>
+              </div>
+            </aside>
+          </>
+        )}
       </div>
 
       {/* Equipment Placement Specification Dialog (Asks TR, Location & Meters when placing products) */}

@@ -151,8 +151,8 @@ export const TechnicalStandardsModal: React.FC<TechnicalStandardsModalProps> = (
 
   return (
     <div className="fixed inset-0 z-50 bg-slate-900/55 flex items-center justify-center p-4">
-      <div className="bg-white border border-slate-300 rounded-lg shadow-2xl w-full max-w-6xl max-h-[92vh] flex flex-col overflow-hidden text-xs">
-        <div className="px-5 py-3 bg-[#0B2C52] text-white flex items-center justify-between">
+      <div className="bg-[#ECEEF2] border border-[#64748B] rounded-[2px] shadow-2xl w-full max-w-6xl max-h-[92vh] flex flex-col overflow-hidden text-xs">
+        <div className="px-4 py-2 bg-[#001B6B] text-white flex items-center justify-between border-b border-[#00124A]">
           <div>
             <h3 className="text-sm font-bold">
               Blue Star Technical Standards Database (PostgreSQL)
@@ -611,11 +611,11 @@ export const TechnicalStandardsModal: React.FC<TechnicalStandardsModalProps> = (
           )}
         </div>
 
-        <div className="px-5 py-3 bg-slate-50 border-t border-slate-200 flex justify-end">
+        <div className="px-5 py-2.5 bg-[#DDE2E9] border-t border-[#B8C2CC] flex justify-end">
           <button
             type="button"
             onClick={onClose}
-            className="px-4 py-1.5 bg-slate-900 text-white rounded font-medium"
+            className="px-4 py-1.5 border border-[#94A3B8] bg-white hover:bg-slate-100 text-slate-900 rounded-[2px] font-medium"
           >
             Close Standards Database
           </button>
