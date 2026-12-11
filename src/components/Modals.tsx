@@ -428,6 +428,57 @@ export const ProjectDetailsModal: React.FC<{
                   />
                   <input
                     type="text"
+                    placeholder="Project Location (City / Site Region)"
+                    value={draft.projectLocation || ''}
+                    onChange={(e) => setDraft({ ...draft, projectLocation: e.target.value })}
+                    className="w-full border border-slate-200 rounded px-2 py-1"
+                  />
+                  <div className="grid grid-cols-3 gap-2">
+                    <div>
+                      <label className="text-[10.5px] text-slate-500">Req. Cap (TR)</label>
+                      <input
+                        type="number"
+                        step="0.5"
+                        min="0"
+                        value={draft.requiredCapacityTr ?? 16}
+                        onChange={(e) =>
+                          setDraft({ ...draft, requiredCapacityTr: Number(e.target.value) || 0 })
+                        }
+                        className="w-full border border-slate-200 rounded px-2 py-1 font-mono"
+                      />
+                    </div>
+                    <div>
+                      <label className="text-[10.5px] text-slate-500">Pipe Len (m)</label>
+                      <input
+                        type="number"
+                        step="0.5"
+                        min="0"
+                        value={draft.defaultPipeLengthM ?? 12}
+                        onChange={(e) =>
+                          setDraft({ ...draft, defaultPipeLengthM: Number(e.target.value) || 0 })
+                        }
+                        className="w-full border border-slate-200 rounded px-2 py-1 font-mono"
+                      />
+                    </div>
+                    <div>
+                      <label className="text-[10.5px] text-slate-500">Elbows (Pcs)</label>
+                      <input
+                        type="number"
+                        step="1"
+                        min="0"
+                        value={draft.defaultElbows ?? 0}
+                        onChange={(e) =>
+                          setDraft({
+                            ...draft,
+                            defaultElbows: Math.max(0, Math.round(Number(e.target.value) || 0)),
+                          })
+                        }
+                        className="w-full border border-slate-200 rounded px-2 py-1 font-mono"
+                      />
+                    </div>
+                  </div>
+                  <input
+                    type="text"
                     placeholder="Project Description"
                     value={draft.projectDescription}
                     onChange={(e) => setDraft({ ...draft, projectDescription: e.target.value })}
@@ -870,7 +921,14 @@ export const OutputReportModal: React.FC<{
                 <div className="font-bold text-slate-900 border-b border-slate-200 pb-1">
                   Site &amp; Design Conditions
                 </div>
+                <div>Project Location: {project.details.projectLocation || '—'}</div>
                 <div>Site Address: {project.details.siteAddress || '—'}</div>
+                <div>
+                  Required Capacity:{' '}
+                  {project.details.requiredCapacityTr
+                    ? `${project.details.requiredCapacityTr} TR`
+                    : '—'}
+                </div>
                 <div>Discharge Type: {project.details.dischargeType}</div>
                 <div>System Mode: {project.details.designCondition.systemType}</div>
                 <div>
@@ -2919,18 +2977,19 @@ export const UserManualModal: React.FC<{ onClose: () => void }> = ({ onClose }) 
         </div>
       </div>
 
-        <div className="px-5 py-3 bg-slate-50 border-t border-slate-200 flex justify-end">
-          <button
-            type="button"
-            onClick={onClose}
-            className="px-4 py-1.5 bg-[#0052A5] text-white text-xs font-medium rounded"
-          >
-            Close Manual
-          </button>
-        </div>
+      <div className="px-5 py-3 bg-slate-50 border-t border-slate-200 flex justify-end">
+        <button
+          type="button"
+          onClick={onClose}
+          className="px-4 py-1.5 bg-[#0052A5] text-white text-xs font-medium rounded"
+        >
+          Close Manual
+        </button>
       </div>
     </div>
-  );
+  </div>
+);
+
 
 /* 11. Dedicated Outdoor Unit Selection Modal (Top Discharge vs Side Discharge) */
 export const DischargeSelectionModal: React.FC<{
@@ -3074,11 +3133,18 @@ export const NewProjectWizardModal: React.FC<{
 }> = ({ initialDetails, catalog, onCreateProject, onClose }) => {
   const [step, setStep] = useState<'input' | 'odu'>('input');
   const [error, setError] = useState<string | null>(null);
+  const [chosenDischarge, setChosenDischarge] = useState<'Top Discharge' | 'Side Discharge' | null>(
+    null
+  );
   const [draft, setDraft] = useState<ProjectDetails>(() => ({
     ...structuredClone(initialDetails),
     projectName: '',
     projectNumber: '',
     siteAddress: '',
+    projectLocation: '',
+    requiredCapacityTr: 16,
+    defaultPipeLengthM: 12,
+    defaultElbows: 0,
     projectDescription: '',
     date: new Date().toISOString().slice(0, 10),
     customer: { name: '', address: '', city: '', contactPerson: '', telNo: '' },
@@ -3121,13 +3187,13 @@ export const NewProjectWizardModal: React.FC<{
           <div>
             <h3 className="text-sm font-semibold">
               {step === 'input'
-                ? 'New Project — Step 1: Customer, General, Dealer & Engineer Information'
+                ? 'New Project — Step 1: Project, Capacity & Contact Information'
                 : 'New Project — Step 2: Select Outdoor Unit Discharge Type'}
             </h3>
             <p className="text-[11px] text-blue-100">
               {step === 'input'
-                ? 'Enter project details before selecting the VRF outdoor unit configuration.'
-                : 'Choose Top Discharge or Side Discharge to filter available models before drawing.'}
+                ? 'Enter project details, location, required TR, and piping length before choosing the ODU type.'
+                : 'Explicitly select Top Discharge or Side Discharge to filter available models before drawing.'}
             </p>
           </div>
           <button type="button" onClick={onClose} className="text-white/80 hover:text-white">
@@ -3202,7 +3268,7 @@ export const NewProjectWizardModal: React.FC<{
               </div>
 
               <div className="border border-slate-200 rounded p-3 space-y-2 bg-slate-50/40">
-                <div className="font-semibold text-[#0B2C52]">General Information</div>
+                <div className="font-semibold text-[#0B2C52]">General &amp; Capacity Info</div>
                 <div className="grid grid-cols-2 gap-2">
                   <div>
                     <label className="text-[11px] text-slate-500">Date</label>
@@ -3234,11 +3300,62 @@ export const NewProjectWizardModal: React.FC<{
                 />
                 <input
                   type="text"
+                  placeholder="Project Location (City / Site)"
+                  value={draft.projectLocation || ''}
+                  onChange={(e) => setDraft({ ...draft, projectLocation: e.target.value })}
+                  className="w-full border border-slate-200 rounded px-2 py-1.5 bg-white"
+                />
+                <input
+                  type="text"
                   placeholder="Site Address"
                   value={draft.siteAddress}
                   onChange={(e) => setDraft({ ...draft, siteAddress: e.target.value })}
                   className="w-full border border-slate-200 rounded px-2 py-1.5 bg-white"
                 />
+                <div className="grid grid-cols-3 gap-2">
+                  <div>
+                    <label className="text-[10.5px] text-slate-500">Req. Cap (TR)</label>
+                    <input
+                      type="number"
+                      step="0.5"
+                      min="1"
+                      value={draft.requiredCapacityTr ?? 16}
+                      onChange={(e) =>
+                        setDraft({ ...draft, requiredCapacityTr: Number(e.target.value) || 0 })
+                      }
+                      className="w-full border border-slate-200 rounded px-2 py-1 bg-white font-mono"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-[10.5px] text-slate-500">Pipe Len (m)</label>
+                    <input
+                      type="number"
+                      step="0.5"
+                      min="0.5"
+                      value={draft.defaultPipeLengthM ?? 12}
+                      onChange={(e) =>
+                        setDraft({ ...draft, defaultPipeLengthM: Number(e.target.value) || 0 })
+                      }
+                      className="w-full border border-slate-200 rounded px-2 py-1 bg-white font-mono"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-[10.5px] text-slate-500">Elbows (Pcs)</label>
+                    <input
+                      type="number"
+                      step="1"
+                      min="0"
+                      value={draft.defaultElbows ?? 0}
+                      onChange={(e) =>
+                        setDraft({
+                          ...draft,
+                          defaultElbows: Math.max(0, Math.round(Number(e.target.value) || 0)),
+                        })
+                      }
+                      className="w-full border border-slate-200 rounded px-2 py-1 bg-white font-mono"
+                    />
+                  </div>
+                </div>
               </div>
 
               <div className="border border-slate-200 rounded p-3 space-y-2 bg-slate-50/40">
@@ -3299,7 +3416,7 @@ export const NewProjectWizardModal: React.FC<{
               </div>
 
               <div className="border border-slate-200 rounded p-3 space-y-2 bg-slate-50/40">
-                <div className="font-semibold text-[#0B2C52]">Engineer Information</div>
+                <div className="font-semibold text-[#0B2C52]">BSI / Engineer Information</div>
                 <input
                   type="text"
                   placeholder="Engineer Name"
@@ -3340,12 +3457,18 @@ export const NewProjectWizardModal: React.FC<{
             </div>
           ) : (
             <div className="space-y-4">
+              <div className="p-2.5 bg-blue-50 border border-blue-200 rounded text-[#0B2C52] font-medium">
+                Select an Outdoor Unit Discharge Type manually below to enable the workspace:
+              </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <button
                   type="button"
-                  onClick={() => setDraft({ ...draft, dischargeType: 'Top Discharge' })}
+                  onClick={() => {
+                    setChosenDischarge('Top Discharge');
+                    setError(null);
+                  }}
                   className={`p-4 rounded-lg border-2 text-left transition-all space-y-2 ${
-                    draft.dischargeType === 'Top Discharge'
+                    chosenDischarge === 'Top Discharge'
                       ? 'border-[#0052A5] bg-blue-50/70 shadow-sm'
                       : 'border-slate-200 hover:border-slate-300 bg-white'
                   }`}
@@ -3361,7 +3484,7 @@ export const NewProjectWizardModal: React.FC<{
                     <input
                       type="radio"
                       readOnly
-                      checked={draft.dischargeType === 'Top Discharge'}
+                      checked={chosenDischarge === 'Top Discharge'}
                       className="w-4 h-4 accent-[#0052A5]"
                     />
                   </div>
@@ -3373,9 +3496,12 @@ export const NewProjectWizardModal: React.FC<{
 
                 <button
                   type="button"
-                  onClick={() => setDraft({ ...draft, dischargeType: 'Side Discharge' })}
+                  onClick={() => {
+                    setChosenDischarge('Side Discharge');
+                    setError(null);
+                  }}
                   className={`p-4 rounded-lg border-2 text-left transition-all space-y-2 ${
-                    draft.dischargeType === 'Side Discharge'
+                    chosenDischarge === 'Side Discharge'
                       ? 'border-[#0052A5] bg-blue-50/70 shadow-sm'
                       : 'border-slate-200 hover:border-slate-300 bg-white'
                   }`}
@@ -3391,7 +3517,7 @@ export const NewProjectWizardModal: React.FC<{
                     <input
                       type="radio"
                       readOnly
-                      checked={draft.dischargeType === 'Side Discharge'}
+                      checked={chosenDischarge === 'Side Discharge'}
                       className="w-4 h-4 accent-[#0052A5]"
                     />
                   </div>
@@ -3472,749 +3598,10 @@ export const NewProjectWizardModal: React.FC<{
             {step === 'odu' && (
               <button
                 type="button"
-                onClick={() => setStep('input')}
-                className="px-3.5 py-1.5 border border-slate-300 rounded bg-white text-slate-700 hover:bg-slate-100"
-              >
-                ← Back to Project Input
-              </button>
-            )}
-          </div>
-          <div className="flex gap-2">
-            <button
-              type="button"
-              onClick={onClose}
-              className="px-4 py-1.5 border border-slate-300 rounded bg-white text-slate-700 hover:bg-slate-100"
-            >
-              Cancel
-            </button>
-            {step === 'input' ? (
-              <button
-                type="button"
-                onClick={handleNextToOdu}
-                className="px-4 py-1.5 bg-[#0052A5] hover:bg-[#004185] text-white font-semibold rounded"
-              >
-                Next: Outdoor Unit Selection →
-              </button>
-            ) : (
-              <button
-                type="button"
                 onClick={() => {
-                  onCreateProject(draft);
-                  onClose();
+                  setStep('input');
+                  setError(null);
                 }}
-                className="px-4 py-1.5 bg-[#001B6B] hover:bg-[#0B2C52] text-white font-semibold rounded"
-              >
-                Start Drawing Workspace →
-              </button>
-            )}
-          </div>
-        </div>
-      </div>
-    </div>
-  );
-};
-
-/* 13. Engineering Drawing Print Sheet Modal (Clean Print Preview via CSS @media print) */
-export const PrintDrawingModal: React.FC<{
-  project: VrfProject;
-  summary: VerificationSummary;
-  selectedSystemId: string;
-  onRecordExport?: (fileName: string, fileType: string, byteSize: number) => void;
-  onClose: () => void;
-}> = ({ project, summary, selectedSystemId, onRecordExport, onClose }) => {
-  const [printScope, setPrintScope] = useState<string>(selectedSystemId);
-  const sldSvg = useMemo(
-    () => buildSldSvgString(project, printScope),
-    [project, printScope]
-  );
-
-  return (
-    <div className="fixed inset-0 z-50 bg-slate-900/55 flex items-center justify-center p-4">
-      <div className="bg-white border border-slate-300 rounded-lg shadow-xl w-full max-w-6xl max-h-[92vh] flex flex-col overflow-hidden text-xs">
-        <div className="no-print px-4 py-3 bg-[#0B2C52] text-white flex items-center justify-between">
-          <div className="flex items-center gap-2.5">
-            <Printer className="w-4 h-4" />
-            <div>
-              <h3 className="text-sm font-semibold">Print Engineering Drawing</h3>
-              <p className="text-[11px] text-blue-100">
-                Sheet {project.drawingSettings.sheetSize} ({project.drawingSettings.orientation.toUpperCase()}) · {project.details.dischargeType}
-              </p>
-            </div>
-          </div>
-          <div className="flex items-center gap-2">
-            <select
-              value={printScope}
-              onChange={(e) => setPrintScope(e.target.value)}
-              className="bg-[#001B6B] text-white border border-white/30 rounded px-2 py-1 text-xs"
-            >
-              <option value="ALL">All Systems ({project.systems.length})</option>
-              {project.systems.map((s) => (
-                <option key={s.id} value={s.id}>
-                  Sys {s.systemNumber} — {s.name}
-                </option>
-              ))}
-            </select>
-            <button
-              type="button"
-              onClick={() => window.print()}
-              className="px-3.5 py-1.5 bg-amber-400 hover:bg-amber-300 text-slate-950 font-bold rounded inline-flex items-center gap-1.5"
-            >
-              <Printer className="w-3.5 h-3.5" />
-              Print Now
-            </button>
-            <button
-              type="button"
-              onClick={onClose}
-              className="text-white/80 hover:text-white ml-1"
-            >
-              <X className="w-4 h-4" />
-            </button>
-          </div>
-        </div>
-
-        <div id="vrf-print-sheet" className="p-5 overflow-y-auto bg-white space-y-4">
-          <div className="border-2 border-[#0B2C52] p-3 flex flex-wrap justify-between gap-4 bg-slate-50/60">
-            <div className="space-y-0.5">
-              <div className="text-sm font-bold text-[#0B2C52]">
-                BLUE STAR VRF VS — ENGINEERING DRAWING SHEET
-              </div>
-              <div>
-                <strong>Project:</strong> {project.details.projectName || '—'} ·{' '}
-                <strong>Site:</strong> {project.details.siteAddress || '—'}
-              </div>
-              <div>
-                <strong>Customer:</strong> {project.details.customer.name || '—'} ({project.details.customer.city || '—'}) ·{' '}
-                <strong>Dealer:</strong> {project.details.dealer.name || '—'}
-              </div>
-            </div>
-            <div className="text-right space-y-0.5 tabular-nums">
-              <div>
-                <strong>Discharge Type:</strong> {project.details.dischargeType}
-              </div>
-              <div>
-                <strong>Engineer:</strong> {project.details.bsl.engineerName || '—'} ({project.details.bsl.region || '—'})
-              </div>
-              <div>
-                <strong>Date:</strong> {project.details.date} · <strong>Qty Match:</strong>{' '}
-                {summary.quantityAccuracyPct.toFixed(1)}%
-              </div>
-            </div>
-          </div>
-
-          <div className="border border-slate-300 rounded p-2 bg-white">
-            <img
-              src={`data:image/svg+xml;utf8,${encodeURIComponent(sldSvg)}`}
-              alt="Printable Refrigerant Piping Diagram"
-              className="w-full h-auto"
-            />
-          </div>
-
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-[11px] tabular-nums">
-            <div className="border border-slate-300 p-2">
-              <div className="text-slate-500">VRF Systems</div>
-              <div className="font-bold font-mono text-slate-900">{summary.totalVrfSystems}</div>
-            </div>
-            <div className="border border-slate-300 p-2">
-              <div className="text-slate-500">Outdoor Units / HP</div>
-              <div className="font-bold font-mono text-slate-900">
-                {summary.totalOutdoorUnits} ({summary.totalOutdoorHp} HP)
-              </div>
-            </div>
-            <div className="border border-slate-300 p-2">
-              <div className="text-slate-500">Indoor Units / Load</div>
-              <div className="font-bold font-mono text-slate-900">
-                {summary.totalIndoorUnits} ({formatCapacity(summary.totalIndoorCapacityKw, project.uom.capacity)})
-              </div>
-            </div>
-            <div className="border border-slate-300 p-2">
-              <div className="text-slate-500">Refnets / Pipe Segments</div>
-              <div className="font-bold font-mono text-slate-900">
-                {summary.totalBranchJoints} / {project.pipes.length}
-              </div>
-            </div>
-          </div>
-        </div>
-
-        <div className="no-print px-5 py-3 bg-slate-50 border-t border-slate-200 flex justify-between items-center">
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={async () => {
-                const res = await exportDrawingPng(project, printScope);
-                onRecordExport?.(res.fileName, 'PNG', res.byteSize);
-              }}
-              className="px-3.5 py-1.5 border border-slate-300 bg-white hover:bg-slate-100 rounded font-medium inline-flex items-center gap-1.5"
-            >
-              <Download className="w-3.5 h-3.5 text-[#0052A5]" />
-              Save as PNG
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                const res = exportProjectToPdf(project, summary);
-                onRecordExport?.(res.fileName, 'PDF_COMPLETE', res.byteSize);
-              }}
-              className="px-3.5 py-1.5 border border-slate-300 bg-white hover:bg-slate-100 rounded font-medium inline-flex items-center gap-1.5"
-            >
-              <FileText className="w-3.5 h-3.5 text-[#0052A5]" />
-              Export PDF Report
-            </button>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className="px-4 py-1.5 bg-slate-900 text-white rounded font-medium"
-          >
-            Close
-          </button>
-        </div>
-      </div>
-    </div>
-  );
-};
-
-
-/* 11. Dedicated Outdoor Unit Selection Modal (Top Discharge vs Side Discharge) */
-export const DischargeSelectionModal: React.FC<{
-  currentDischarge: 'Top Discharge' | 'Side Discharge';
-  catalog: CatalogItem[];
-  onSelect: (dischargeType: 'Top Discharge' | 'Side Discharge') => void;
-  onClose: () => void;
-}> = ({ currentDischarge, catalog, onSelect, onClose }) => {
-  const [chosen, setChosen] = useState<'Top Discharge' | 'Side Discharge'>(currentDischarge);
-
-  const topModels = useMemo(
-    () =>
-      catalog.filter(
-        (c) =>
-          c.category === 'OUTDOOR_UNIT' &&
-          (c.dischargeCompatibility || c.dischargeType) !== 'Side Discharge'
-      ),
-    [catalog]
-  );
-  const sideModels = useMemo(
-    () =>
-      catalog.filter(
-        (c) =>
-          c.category === 'OUTDOOR_UNIT' &&
-          (c.dischargeCompatibility || c.dischargeType) === 'Side Discharge'
-      ),
-    [catalog]
-  );
-
-  return (
-    <div className="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4">
-      <div className="bg-white border border-slate-300 rounded-lg shadow-xl w-full max-w-2xl overflow-hidden text-xs">
-        <div className="px-4 py-3 bg-[#0B2C52] text-white flex items-center justify-between">
-          <div>
-            <h3 className="text-sm font-semibold">Outdoor Unit Selection — Discharge Type</h3>
-            <p className="text-[11px] text-blue-100">
-              Select Top Discharge or Side Discharge. Available ODU models and components update automatically.
-            </p>
-          </div>
-          <button type="button" onClick={onClose} className="text-white/80 hover:text-white">
-            <X className="w-4 h-4" />
-          </button>
-        </div>
-
-        <div className="p-5 grid grid-cols-1 sm:grid-cols-2 gap-4">
-          <button
-            type="button"
-            onClick={() => setChosen('Top Discharge')}
-            className={`p-4 rounded-lg border-2 text-left transition-all flex flex-col gap-3 ${
-              chosen === 'Top Discharge'
-                ? 'border-[#0052A5] bg-blue-50/70 shadow-sm'
-                : 'border-slate-200 hover:border-slate-300 bg-white'
-            }`}
-          >
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2.5">
-                <TopDischargeOduIcon size={44} />
-                <div>
-                  <div className="text-sm font-bold text-[#0B2C52]">Top Discharge</div>
-                  <div className="text-[11px] text-slate-600">VRF V Plus Modular Series</div>
-                </div>
-              </div>
-              <input
-                type="radio"
-                readOnly
-                checked={chosen === 'Top Discharge'}
-                className="w-4 h-4 accent-[#0052A5]"
-              />
-            </div>
-            <div className="text-[11px] text-slate-600 border-t border-slate-200 pt-2">
-              <div>
-                <strong>{topModels.length} ODU model(s):</strong>{' '}
-                {topModels.map((m) => m.modelNumber).join(', ') || 'Configured in Product Database'}
-              </div>
-            </div>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setChosen('Side Discharge')}
-            className={`p-4 rounded-lg border-2 text-left transition-all flex flex-col gap-3 ${
-              chosen === 'Side Discharge'
-                ? 'border-[#0052A5] bg-blue-50/70 shadow-sm'
-                : 'border-slate-200 hover:border-slate-300 bg-white'
-            }`}
-          >
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2.5">
-                <SideDischargeOduIcon size={44} />
-                <div>
-                  <div className="text-sm font-bold text-[#0B2C52]">Side Discharge</div>
-                  <div className="text-[11px] text-slate-600">VRF V S Compact Series</div>
-                </div>
-              </div>
-              <input
-                type="radio"
-                readOnly
-                checked={chosen === 'Side Discharge'}
-                className="w-4 h-4 accent-[#0052A5]"
-              />
-            </div>
-            <div className="text-[11px] text-slate-600 border-t border-slate-200 pt-2">
-              <div>
-                <strong>{sideModels.length} ODU model(s):</strong>{' '}
-                {sideModels.map((m) => m.modelNumber).join(', ') || 'Configured in Product Database'}
-              </div>
-            </div>
-          </button>
-        </div>
-
-        <div className="px-5 py-3 bg-slate-50 border-t border-slate-200 flex justify-end gap-2">
-          <button
-            type="button"
-            onClick={onClose}
-            className="px-4 py-1.5 border border-slate-300 rounded bg-white text-slate-700 hover:bg-slate-100"
-          >
-            Cancel
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              onSelect(chosen);
-              onClose();
-            }}
-            className="px-4 py-1.5 bg-[#0052A5] hover:bg-[#004185] text-white font-semibold rounded"
-          >
-            Apply {chosen}
-          </button>
-        </div>
-      </div>
-    </div>
-  );
-};
-
-/* 12. Two-Step New Project Wizard Modal (Step 1: Project Input -> Step 2: Outdoor Unit Selection) */
-export const NewProjectWizardModal: React.FC<{
-  initialDetails: ProjectDetails;
-  catalog: CatalogItem[];
-  onCreateProject: (details: ProjectDetails) => void;
-  onClose: () => void;
-}> = ({ initialDetails, catalog, onCreateProject, onClose }) => {
-  const [step, setStep] = useState<'input' | 'odu'>('input');
-  const [error, setError] = useState<string | null>(null);
-  const [draft, setDraft] = useState<ProjectDetails>(() => ({
-    ...structuredClone(initialDetails),
-    projectName: '',
-    projectNumber: '',
-    siteAddress: '',
-    projectDescription: '',
-    date: new Date().toISOString().slice(0, 10),
-    customer: { name: '', address: '', city: '', contactPerson: '', telNo: '' },
-    dealer: { name: '', address: '', city: '', contactPerson: '', telNo: '' },
-    bsl: { engineerName: '', city: '', region: '', telNo: '' },
-  }));
-
-  const topModels = useMemo(
-    () =>
-      catalog.filter(
-        (c) =>
-          c.category === 'OUTDOOR_UNIT' &&
-          (c.dischargeCompatibility || c.dischargeType) !== 'Side Discharge'
-      ),
-    [catalog]
-  );
-  const sideModels = useMemo(
-    () =>
-      catalog.filter(
-        (c) =>
-          c.category === 'OUTDOOR_UNIT' &&
-          (c.dischargeCompatibility || c.dischargeType) === 'Side Discharge'
-      ),
-    [catalog]
-  );
-
-  const handleNextToOdu = () => {
-    if (!draft.projectName.trim()) {
-      setError('Please enter a Project Name before selecting the Outdoor Unit type.');
-      return;
-    }
-    setError(null);
-    setStep('odu');
-  };
-
-  return (
-    <div className="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4">
-      <div className="bg-white border border-slate-300 rounded-lg shadow-xl w-full max-w-3xl max-h-[92vh] flex flex-col overflow-hidden text-xs">
-        <div className="px-4 py-3 bg-[#0B2C52] text-white flex items-center justify-between">
-          <div>
-            <h3 className="text-sm font-semibold">
-              {step === 'input'
-                ? 'New Project — Step 1: Customer, General, Dealer & Engineer Information'
-                : 'New Project — Step 2: Select Outdoor Unit Discharge Type'}
-            </h3>
-            <p className="text-[11px] text-blue-100">
-              {step === 'input'
-                ? 'Enter project details before selecting the VRF outdoor unit configuration.'
-                : 'Choose Top Discharge or Side Discharge to filter available models before drawing.'}
-            </p>
-          </div>
-          <button type="button" onClick={onClose} className="text-white/80 hover:text-white">
-            <X className="w-4 h-4" />
-          </button>
-        </div>
-
-        <div className="p-5 overflow-y-auto space-y-4">
-          {error && (
-            <div className="p-2.5 bg-red-50 border border-red-200 rounded text-red-700 font-medium">
-              {error}
-            </div>
-          )}
-
-          {step === 'input' ? (
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <div className="border border-slate-200 rounded p-3 space-y-2 bg-slate-50/40">
-                <div className="font-semibold text-[#0B2C52]">Customer Information</div>
-                <input
-                  type="text"
-                  placeholder="Customer Name"
-                  value={draft.customer.name}
-                  onChange={(e) =>
-                    setDraft({ ...draft, customer: { ...draft.customer, name: e.target.value } })
-                  }
-                  className="w-full border border-slate-200 rounded px-2 py-1.5 bg-white"
-                />
-                <input
-                  type="text"
-                  placeholder="Address"
-                  value={draft.customer.address}
-                  onChange={(e) =>
-                    setDraft({ ...draft, customer: { ...draft.customer, address: e.target.value } })
-                  }
-                  className="w-full border border-slate-200 rounded px-2 py-1.5 bg-white"
-                />
-                <input
-                  type="text"
-                  placeholder="City"
-                  value={draft.customer.city}
-                  onChange={(e) =>
-                    setDraft({ ...draft, customer: { ...draft.customer, city: e.target.value } })
-                  }
-                  className="w-full border border-slate-200 rounded px-2 py-1.5 bg-white"
-                />
-                <div className="grid grid-cols-2 gap-2">
-                  <input
-                    type="text"
-                    placeholder="Contact Person"
-                    value={draft.customer.contactPerson}
-                    onChange={(e) =>
-                      setDraft({
-                        ...draft,
-                        customer: { ...draft.customer, contactPerson: e.target.value },
-                      })
-                    }
-                    className="w-full border border-slate-200 rounded px-2 py-1.5 bg-white"
-                  />
-                  <input
-                    type="text"
-                    placeholder="Telephone Number"
-                    value={draft.customer.telNo}
-                    onChange={(e) =>
-                      setDraft({
-                        ...draft,
-                        customer: { ...draft.customer, telNo: e.target.value },
-                      })
-                    }
-                    className="w-full border border-slate-200 rounded px-2 py-1.5 bg-white"
-                  />
-                </div>
-              </div>
-
-              <div className="border border-slate-200 rounded p-3 space-y-2 bg-slate-50/40">
-                <div className="font-semibold text-[#0B2C52]">General Information</div>
-                <div className="grid grid-cols-2 gap-2">
-                  <div>
-                    <label className="text-[11px] text-slate-500">Date</label>
-                    <input
-                      type="date"
-                      value={draft.date}
-                      onChange={(e) => setDraft({ ...draft, date: e.target.value })}
-                      className="w-full border border-slate-200 rounded px-2 py-1 bg-white"
-                    />
-                  </div>
-                  <div>
-                    <label className="text-[11px] text-slate-500">Project No. (Optional)</label>
-                    <input
-                      type="text"
-                      placeholder="BSL-2026-01"
-                      value={draft.projectNumber}
-                      onChange={(e) => setDraft({ ...draft, projectNumber: e.target.value })}
-                      className="w-full border border-slate-200 rounded px-2 py-1 bg-white"
-                    />
-                  </div>
-                </div>
-                <input
-                  type="text"
-                  placeholder="Project Name *"
-                  autoFocus
-                  value={draft.projectName}
-                  onChange={(e) => setDraft({ ...draft, projectName: e.target.value })}
-                  className="w-full border border-slate-300 rounded px-2 py-1.5 bg-white"
-                />
-                <input
-                  type="text"
-                  placeholder="Site Address"
-                  value={draft.siteAddress}
-                  onChange={(e) => setDraft({ ...draft, siteAddress: e.target.value })}
-                  className="w-full border border-slate-200 rounded px-2 py-1.5 bg-white"
-                />
-              </div>
-
-              <div className="border border-slate-200 rounded p-3 space-y-2 bg-slate-50/40">
-                <div className="font-semibold text-[#0B2C52]">Dealer Information</div>
-                <input
-                  type="text"
-                  placeholder="Dealer Name"
-                  value={draft.dealer.name}
-                  onChange={(e) =>
-                    setDraft({ ...draft, dealer: { ...draft.dealer, name: e.target.value } })
-                  }
-                  className="w-full border border-slate-200 rounded px-2 py-1.5 bg-white"
-                />
-                <input
-                  type="text"
-                  placeholder="Address"
-                  value={draft.dealer.address}
-                  onChange={(e) =>
-                    setDraft({ ...draft, dealer: { ...draft.dealer, address: e.target.value } })
-                  }
-                  className="w-full border border-slate-200 rounded px-2 py-1.5 bg-white"
-                />
-                <input
-                  type="text"
-                  placeholder="City"
-                  value={draft.dealer.city}
-                  onChange={(e) =>
-                    setDraft({ ...draft, dealer: { ...draft.dealer, city: e.target.value } })
-                  }
-                  className="w-full border border-slate-200 rounded px-2 py-1.5 bg-white"
-                />
-                <div className="grid grid-cols-2 gap-2">
-                  <input
-                    type="text"
-                    placeholder="Contact Person"
-                    value={draft.dealer.contactPerson}
-                    onChange={(e) =>
-                      setDraft({
-                        ...draft,
-                        dealer: { ...draft.dealer, contactPerson: e.target.value },
-                      })
-                    }
-                    className="w-full border border-slate-200 rounded px-2 py-1.5 bg-white"
-                  />
-                  <input
-                    type="text"
-                    placeholder="Telephone Number"
-                    value={draft.dealer.telNo}
-                    onChange={(e) =>
-                      setDraft({
-                        ...draft,
-                        dealer: { ...draft.dealer, telNo: e.target.value },
-                      })
-                    }
-                    className="w-full border border-slate-200 rounded px-2 py-1.5 bg-white"
-                  />
-                </div>
-              </div>
-
-              <div className="border border-slate-200 rounded p-3 space-y-2 bg-slate-50/40">
-                <div className="font-semibold text-[#0B2C52]">Engineer Information</div>
-                <input
-                  type="text"
-                  placeholder="Engineer Name"
-                  value={draft.bsl.engineerName}
-                  onChange={(e) =>
-                    setDraft({ ...draft, bsl: { ...draft.bsl, engineerName: e.target.value } })
-                  }
-                  className="w-full border border-slate-200 rounded px-2 py-1.5 bg-white"
-                />
-                <input
-                  type="text"
-                  placeholder="City"
-                  value={draft.bsl.city}
-                  onChange={(e) =>
-                    setDraft({ ...draft, bsl: { ...draft.bsl, city: e.target.value } })
-                  }
-                  className="w-full border border-slate-200 rounded px-2 py-1.5 bg-white"
-                />
-                <input
-                  type="text"
-                  placeholder="Region (North / South / East / West)"
-                  value={draft.bsl.region}
-                  onChange={(e) =>
-                    setDraft({ ...draft, bsl: { ...draft.bsl, region: e.target.value } })
-                  }
-                  className="w-full border border-slate-200 rounded px-2 py-1.5 bg-white"
-                />
-                <input
-                  type="text"
-                  placeholder="Telephone Number"
-                  value={draft.bsl.telNo}
-                  onChange={(e) =>
-                    setDraft({ ...draft, bsl: { ...draft.bsl, telNo: e.target.value } })
-                  }
-                  className="w-full border border-slate-200 rounded px-2 py-1.5 bg-white"
-                />
-              </div>
-            </div>
-          ) : (
-            <div className="space-y-4">
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <button
-                  type="button"
-                  onClick={() => setDraft({ ...draft, dischargeType: 'Top Discharge' })}
-                  className={`p-4 rounded-lg border-2 text-left transition-all space-y-2 ${
-                    draft.dischargeType === 'Top Discharge'
-                      ? 'border-[#0052A5] bg-blue-50/70 shadow-sm'
-                      : 'border-slate-200 hover:border-slate-300 bg-white'
-                  }`}
-                >
-                  <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-3">
-                      <TopDischargeOduIcon size={46} />
-                      <div>
-                        <div className="text-sm font-bold text-[#0B2C52]">Top Discharge</div>
-                        <div className="text-[11px] text-slate-600">VRF V Plus (12 HP – 40 HP+)</div>
-                      </div>
-                    </div>
-                    <input
-                      type="radio"
-                      readOnly
-                      checked={draft.dischargeType === 'Top Discharge'}
-                      className="w-4 h-4 accent-[#0052A5]"
-                    />
-                  </div>
-                  <div className="text-[11px] text-slate-600 border-t border-slate-200 pt-2">
-                    <strong>{topModels.length} ODU models:</strong>{' '}
-                    {topModels.map((m) => m.modelNumber).join(', ')}
-                  </div>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => setDraft({ ...draft, dischargeType: 'Side Discharge' })}
-                  className={`p-4 rounded-lg border-2 text-left transition-all space-y-2 ${
-                    draft.dischargeType === 'Side Discharge'
-                      ? 'border-[#0052A5] bg-blue-50/70 shadow-sm'
-                      : 'border-slate-200 hover:border-slate-300 bg-white'
-                  }`}
-                >
-                  <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-3">
-                      <SideDischargeOduIcon size={46} />
-                      <div>
-                        <div className="text-sm font-bold text-[#0B2C52]">Side Discharge</div>
-                        <div className="text-[11px] text-slate-600">VRF V S Series (4 HP – 16 HP)</div>
-                      </div>
-                    </div>
-                    <input
-                      type="radio"
-                      readOnly
-                      checked={draft.dischargeType === 'Side Discharge'}
-                      className="w-4 h-4 accent-[#0052A5]"
-                    />
-                  </div>
-                  <div className="text-[11px] text-slate-600 border-t border-slate-200 pt-2">
-                    <strong>{sideModels.length} ODU models:</strong>{' '}
-                    {sideModels.map((m) => m.modelNumber).join(', ')}
-                  </div>
-                </button>
-              </div>
-
-              <div className="border border-slate-200 rounded p-3 bg-slate-50/70 grid grid-cols-1 sm:grid-cols-3 gap-3">
-                <div>
-                  <label className="block font-semibold text-slate-700 mb-1">System Mode</label>
-                  <select
-                    value={draft.designCondition.systemType}
-                    onChange={(e) =>
-                      setDraft({
-                        ...draft,
-                        designCondition: {
-                          ...draft.designCondition,
-                          systemType: e.target.value as
-                            | 'Cooling Only'
-                            | 'Heat Pump'
-                            | 'Cooling and Heating',
-                        },
-                      })
-                    }
-                    className="w-full border border-slate-200 rounded px-2 py-1 bg-white"
-                  >
-                    <option value="Cooling Only">Cooling Only</option>
-                    <option value="Heat Pump">Heat Pump</option>
-                    <option value="Cooling and Heating">Cooling &amp; Heating</option>
-                  </select>
-                </div>
-                <div>
-                  <label className="block font-semibold text-slate-700 mb-1">Ambient Temp (°C)</label>
-                  <input
-                    type="number"
-                    step="0.5"
-                    value={draft.designCondition.ambientTempC}
-                    onChange={(e) =>
-                      setDraft({
-                        ...draft,
-                        designCondition: {
-                          ...draft.designCondition,
-                          ambientTempC: Number(e.target.value) || 43,
-                        },
-                      })
-                    }
-                    className="w-full border border-slate-200 rounded px-2 py-1 bg-white font-mono"
-                  />
-                </div>
-                <div>
-                  <label className="block font-semibold text-slate-700 mb-1">Indoor Temp (°C)</label>
-                  <input
-                    type="number"
-                    step="0.5"
-                    value={draft.designCondition.indoorTempC}
-                    onChange={(e) =>
-                      setDraft({
-                        ...draft,
-                        designCondition: {
-                          ...draft.designCondition,
-                          indoorTempC: Number(e.target.value) || 24,
-                        },
-                      })
-                    }
-                    className="w-full border border-slate-200 rounded px-2 py-1 bg-white font-mono"
-                  />
-                </div>
-              </div>
-            </div>
-          )}
-        </div>
-
-        <div className="px-5 py-3 bg-slate-50 border-t border-slate-200 flex justify-between items-center">
-          <div>
-            {step === 'odu' && (
-              <button
-                type="button"
-                onClick={() => setStep('input')}
                 className="px-3.5 py-1.5 border border-slate-300 rounded bg-white text-slate-700 hover:bg-slate-100"
               >
                 ← Back to Project Input
@@ -4241,7 +3628,11 @@ export const NewProjectWizardModal: React.FC<{
               <button
                 type="button"
                 onClick={() => {
-                  onCreateProject(draft);
+                  if (!chosenDischarge) {
+                    setError('Please click Top Discharge or Side Discharge before starting.');
+                    return;
+                  }
+                  onCreateProject({ ...draft, dischargeType: chosenDischarge });
                   onClose();
                 }}
                 className="px-4 py-1.5 bg-[#001B6B] hover:bg-[#0B2C52] text-white font-semibold rounded"

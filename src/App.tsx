@@ -17,6 +17,10 @@ import {
 } from 'lucide-react';
 import { AccuracyDashboard } from './components/AccuracyDashboard';
 import { CapacityAndPipingView } from './components/CapacityAndPipingView';
+import {
+  CapacitySelectionModal,
+  type CapacitySelectionApplyPayload,
+} from './components/CapacitySelectionModal';
 import { EngineeringReportView } from './components/EngineeringReportView';
 import { EquipmentDesigner } from './components/EquipmentDesigner';
 import { EquipmentScheduleTable } from './components/EquipmentScheduleTable';
@@ -37,7 +41,9 @@ import {
   UomSettingsModal,
   UserManualModal,
 } from './components/Modals';
+import { TechnicalStandardsModal } from './components/TechnicalStandardsModal';
 import {
+  DEFAULT_TECHNICAL_STANDARDS,
   VRF_CATALOG,
   findCatalogModel,
   isCatalogItemCompatibleWithDischarge,
@@ -57,6 +63,8 @@ import {
   PipingActuals,
   ProjectDetails,
   RefrigerantPipe,
+  TechnicalStandardTableKey,
+  TechnicalStandardsBundle,
   VrfProject,
 } from './types/vrf';
 import {
@@ -109,7 +117,11 @@ export default function App() {
 
   // Auth & Cloud SQL states
   const [user, setUser] = useState<User | null>(null);
+  const [isAdmin, setIsAdmin] = useState<boolean>(false);
   const [catalog, setCatalog] = useState<CatalogItem[]>(VRF_CATALOG);
+  const [standards, setStandards] = useState<TechnicalStandardsBundle>(
+    DEFAULT_TECHNICAL_STANDARDS
+  );
   const [savedProjects, setSavedProjects] = useState<SavedProjectMeta[]>([]);
   const [loadingCloudProjects, setLoadingCloudProjects] = useState(false);
 
@@ -128,6 +140,8 @@ export default function App() {
   const [showDetailsModal, setShowDetailsModal] = useState(false);
   const [showNewProjectWizard, setShowNewProjectWizard] = useState(false);
   const [showDischargeModal, setShowDischargeModal] = useState(false);
+  const [showCapacitySelectionModal, setShowCapacitySelectionModal] = useState(false);
+  const [showTechnicalStandardsModal, setShowTechnicalStandardsModal] = useState(false);
   const [showPrintModal, setShowPrintModal] = useState(false);
   const [showFinalExportModal, setShowFinalExportModal] = useState(false);
   const [showOpenProjectsModal, setShowOpenProjectsModal] = useState(false);
@@ -175,13 +189,38 @@ export default function App() {
     }
   }, []);
 
+  const refreshStandards = useCallback(async () => {
+    try {
+      const res = await fetch('/api/standards');
+      if (res.ok) {
+        const data = (await res.json()) as { standards?: TechnicalStandardsBundle };
+        if (data.standards) {
+          setStandards(data.standards);
+        }
+      }
+    } catch {
+      // Keep bundled verified Blue Star defaults if offline
+    }
+  }, []);
+
+  // Load Blue Star Technical Standards Database on mount (public read-only for all users)
+  useEffect(() => {
+    void refreshStandards();
+  }, [refreshStandards]);
+
   // Listen to Firebase Auth state
   useEffect(() => {
     const unsub = onAuthStateChanged(auth, async (nextUser) => {
       setUser(nextUser);
       if (nextUser) {
         try {
-          await authFetch('/api/me');
+          const meRes = await authFetch('/api/me');
+          if (meRes.ok) {
+            const meData = (await meRes.json()) as { isAdmin?: boolean };
+            setIsAdmin(Boolean(meData?.isAdmin));
+          } else {
+            setIsAdmin(false);
+          }
           const catRes = await authFetch('/api/catalog');
           if (catRes.ok) {
             const catData = (await catRes.json()) as { items: CatalogItem[] };
@@ -189,16 +228,18 @@ export default function App() {
               setCatalog(catData.items);
             }
           }
+          await refreshStandards();
           await refreshCloudProjects();
         } catch {
           // Keep local workspace available
         }
       } else {
+        setIsAdmin(false);
         setSavedProjects([]);
       }
     });
     return () => unsub();
-  }, [refreshCloudProjects]);
+  }, [refreshCloudProjects, refreshStandards]);
 
   useEffect(() => {
     const handleOutside = (e: MouseEvent) => {
@@ -471,7 +512,12 @@ export default function App() {
         pipes: nextPipes,
         requirements: nextReqs,
       };
-      return recalculateProjectEngineering(nextProj, systemId, catalog);
+      return recalculateProjectEngineering(
+        nextProj,
+        systemId,
+        catalog,
+        standards.firstBranchIduPiping
+      );
     });
 
     const trDisp = effectiveCapacityKw > 0 ? ` · ${(effectiveCapacityKw / 3.517).toFixed(2)} TR` : '';
@@ -506,7 +552,8 @@ export default function App() {
       return recalculateProjectEngineering(
         { ...prev, equipment: nextEq, requirements: nextReqs },
         target.systemId,
-        catalog
+        catalog,
+        standards.firstBranchIduPiping
       );
     });
   };
@@ -547,7 +594,8 @@ export default function App() {
           requirements: nextReqs,
         },
         source.systemId,
-        catalog
+        catalog,
+        standards.firstBranchIduPiping
       );
     });
   };
@@ -608,7 +656,8 @@ export default function App() {
           requirements: nextReqs,
         },
         'ALL',
-        catalog
+        catalog,
+        standards.firstBranchIduPiping
       );
     });
   };
@@ -648,7 +697,8 @@ export default function App() {
       return recalculateProjectEngineering(
         { ...prev, equipment: nextEq, pipes: nextPipes, requirements: nextReqs },
         target.systemId,
-        catalog
+        catalog,
+        standards.firstBranchIduPiping
       );
     });
     if (highlightedRecordId === recordId) {
@@ -697,7 +747,8 @@ export default function App() {
       return recalculateProjectEngineering(
         { ...prev, equipment: running, requirements: nextReqs },
         'ALL',
-        catalog
+        catalog,
+        standards.firstBranchIduPiping
       );
     });
   };
@@ -740,7 +791,8 @@ export default function App() {
       return recalculateProjectEngineering(
         { ...prev, equipment: nextEq, pipes: nextPipes, requirements: nextReqs },
         'ALL',
-        catalog
+        catalog,
+        standards.firstBranchIduPiping
       );
     });
     if (highlightedRecordId && idSet.has(highlightedRecordId)) {
@@ -760,7 +812,12 @@ export default function App() {
         equipment: nextEq,
         pipes: [...prev.pipes, pipe],
       };
-      return recalculateProjectEngineering(nextProj, pipe.systemId, catalog);
+      return recalculateProjectEngineering(
+        nextProj,
+        pipe.systemId,
+        catalog,
+        standards.firstBranchIduPiping
+      );
     });
     notify(`Connected ${pipe.fromEquipmentId} → ${pipe.toEquipmentId} (${pipe.lengthM.toFixed(1)} m).`);
   };
@@ -783,7 +840,8 @@ export default function App() {
       return recalculateProjectEngineering(
         { ...prev, equipment: nextEq, pipes: nextPipes },
         target.systemId,
-        catalog
+        catalog,
+        standards.firstBranchIduPiping
       );
     });
   };
@@ -807,7 +865,8 @@ export default function App() {
       return recalculateProjectEngineering(
         { ...prev, equipment: nextEq, pipes: nextPipes },
         target.systemId,
-        catalog
+        catalog,
+        standards.firstBranchIduPiping
       );
     });
     notify('Removed refrigerant pipe segment.');
@@ -875,7 +934,8 @@ export default function App() {
           ),
         },
         target.systemId,
-        catalog
+        catalog,
+        standards.firstBranchIduPiping
       );
     });
   };
@@ -983,7 +1043,8 @@ export default function App() {
           ),
         },
         systemId,
-        catalog
+        catalog,
+        standards.firstBranchIduPiping
       );
     });
     notify(`Updated System ODU selection to ${newOduModel}.`);
@@ -1264,7 +1325,8 @@ export default function App() {
           requirements: [...prev.requirements, ...clonedReqs],
         },
         newSysId,
-        catalog
+        catalog,
+        standards.firstBranchIduPiping
       );
     });
     setOpenMenu(null);
@@ -1296,7 +1358,9 @@ export default function App() {
   const handleRecalculate = (scope: 'current' | 'all', label: string) => {
     const targetId =
       scope === 'current' && selectedSystemId !== 'ALL' ? selectedSystemId : 'ALL';
-    updateProject((prev) => recalculateProjectEngineering(prev, targetId, catalog));
+    updateProject((prev) =>
+      recalculateProjectEngineering(prev, targetId, catalog, standards.firstBranchIduPiping)
+    );
     setOpenMenu(null);
     notify(label);
   };
@@ -1362,10 +1426,335 @@ export default function App() {
           equipment: nextEq,
         },
         'ALL',
-        catalog
+        catalog,
+        standards.firstBranchIduPiping
       );
     });
     notify(`Switched Outdoor Unit configuration to ${nextDischarge}.`);
+  };
+
+  const handleApplyCapacitySelection = (payload: CapacitySelectionApplyPayload) => {
+    const targetSystemId =
+      selectedSystemId === 'ALL' ? project.systems[0]?.id || 'SYS-1' : selectedSystemId;
+
+    updateProject((prev) => {
+      const running = [...prev.equipment];
+      const addedEq: EquipmentItem[] = [];
+      const addedPipes: RefrigerantPipe[] = [];
+      const nextReqs = [...prev.requirements];
+      const nowSuffix = Date.now().toString(36).slice(-4);
+
+      const upsertReq = (
+        catItem: CatalogItem,
+        floor: string,
+        room: string,
+        qty: number
+      ) => {
+        const idx = nextReqs.findIndex(
+          (r) =>
+            r.systemId === targetSystemId &&
+            r.preferredModel === catItem.modelNumber &&
+            r.floor === floor &&
+            r.room === room
+        );
+        if (idx >= 0) {
+          nextReqs[idx] = { ...nextReqs[idx], requiredQty: nextReqs[idx].requiredQty + qty };
+        } else {
+          nextReqs.push({
+            id: `req-${nowSuffix}-${Math.random().toString(36).slice(2, 6)}`,
+            category: catItem.category,
+            type: catItem.type,
+            preferredModel: catItem.modelNumber,
+            requiredCapacityKw: catItem.capacityKw,
+            floor,
+            room,
+            systemId: targetSystemId,
+            requiredQty: qty,
+          });
+        }
+      };
+
+      const oduCat =
+        findCatalogModel(payload.oduModelNumber, catalog) ||
+        catalog.find((c) => c.category === 'OUTDOOR_UNIT');
+      const placedOduIds: string[] = [];
+
+      if (oduCat) {
+        for (let i = 0; i < Math.max(1, payload.oduQty); i += 1) {
+          const eqId = generateUniqueEquipmentId('ODU', running);
+          const item: EquipmentItem = {
+            recordId: `rec-${nowSuffix}-odu-${i}-${Math.random().toString(36).slice(2, 5)}`,
+            equipmentId: eqId,
+            category: oduCat.category,
+            type: oduCat.type,
+            modelNumber: oduCat.modelNumber,
+            manufacturer: oduCat.manufacturer,
+            capacityKw: oduCat.capacityKw,
+            heatingCapacityKw: oduCat.heatingCapacityKw,
+            hp: oduCat.hp,
+            floor: 'Terrace',
+            room: 'ODU Deck',
+            systemId: targetSystemId,
+            rotationDeg: 0,
+            inDesign: true,
+            inSld: true,
+            inFloorLayout: true,
+            connected: true,
+            sldX: 100,
+            sldY: 80 + i * 95,
+            floorX: 80 + i * 130,
+            floorY: 80,
+            pipeLengthM: 0,
+            elevationM: 0,
+          };
+          running.push(item);
+          addedEq.push(item);
+          placedOduIds.push(eqId);
+        }
+        upsertReq(oduCat, 'Terrace', 'ODU Deck', Math.max(1, payload.oduQty));
+      }
+
+      // Optional ODU-Side Interconnect Refnet (separate from IDU-side Refnet)
+      let upstreamForMainBl = placedOduIds[0] || '';
+      if (payload.oduSideRefnetQty > 0 && payload.oduSideRefnetModel) {
+        const oduRefCat: CatalogItem =
+          findCatalogModel(payload.oduSideRefnetModel, catalog) || {
+            modelNumber: payload.oduSideRefnetModel,
+            category: 'REFRIGERANT_ACCESSORY',
+            type: 'Branch Joint',
+            shortLabel: 'ODU Refnet',
+            manufacturer: 'Blue Star',
+            capacityKw: 0,
+            heatingCapacityKw: 0,
+            refrigerantType: 'R-410A',
+            electricalSpec: 'N/A',
+            approved: true,
+            description: 'Blue Star Outdoor Interconnecting Refnet Joint',
+          };
+        const refId = generateUniqueEquipmentId('REF', running);
+        const oduRefItem: EquipmentItem = {
+          recordId: `rec-${nowSuffix}-oref-${Math.random().toString(36).slice(2, 5)}`,
+          equipmentId: refId,
+          category: 'REFRIGERANT_ACCESSORY',
+          type: oduRefCat.type,
+          modelNumber: oduRefCat.modelNumber,
+          manufacturer: oduRefCat.manufacturer,
+          capacityKw: 0,
+          heatingCapacityKw: 0,
+          floor: 'Terrace',
+          room: 'ODU Header',
+          systemId: targetSystemId,
+          rotationDeg: 0,
+          inDesign: true,
+          inSld: true,
+          inFloorLayout: true,
+          connected: true,
+          parentId: placedOduIds[0],
+          sldX: 280,
+          sldY: 120,
+          floorX: 240,
+          floorY: 110,
+          pipeLengthM: 2,
+          elevationM: 0,
+        };
+        running.push(oduRefItem);
+        addedEq.push(oduRefItem);
+        upsertReq(oduRefCat, 'Terrace', 'ODU Header', payload.oduSideRefnetQty);
+
+        placedOduIds.forEach((oduId, idx) => {
+          addedPipes.push({
+            pipeId: `PIPE-${nowSuffix}-OM-${idx}`,
+            systemId: targetSystemId,
+            pipeType: idx === 0 ? 'Liquid' : 'Oil Equalising',
+            fromEquipmentId: oduId,
+            toEquipmentId: refId,
+            diameterMm: payload.firstBranchLiquidMm,
+            gasDiameterMm: payload.firstBranchSuctionMm,
+            lengthM: 2,
+            lengthSource: 'manual',
+            elevationM: 0,
+            elbowCount: 1,
+            branchDirection: 'Right',
+            insulationSpec: '19mm Nitrile Rubber',
+            waypoints: [],
+          });
+        });
+        upstreamForMainBl = refId;
+      }
+
+      // IDU-Side Refnet (First Branch BL)
+      let mainIduRefId = upstreamForMainBl;
+      if (payload.iduSideRefnetQty > 0 && payload.iduSideRefnetModel) {
+        const iduRefCat: CatalogItem =
+          findCatalogModel(payload.iduSideRefnetModel, catalog) || {
+            modelNumber: payload.iduSideRefnetModel,
+            category: 'REFRIGERANT_ACCESSORY',
+            type: 'Refnet Joint',
+            shortLabel: 'IDU Refnet',
+            manufacturer: 'Blue Star',
+            capacityKw: 0,
+            heatingCapacityKw: 0,
+            refrigerantType: 'R-410A',
+            electricalSpec: 'N/A',
+            approved: true,
+            description: 'Blue Star IDU-Side Y-Branch Refnet Joint',
+          };
+        const refId = generateUniqueEquipmentId('REF', running);
+        const iduRefItem: EquipmentItem = {
+          recordId: `rec-${nowSuffix}-iref-${Math.random().toString(36).slice(2, 5)}`,
+          equipmentId: refId,
+          category: 'REFRIGERANT_ACCESSORY',
+          type: iduRefCat.type,
+          modelNumber: iduRefCat.modelNumber,
+          manufacturer: iduRefCat.manufacturer,
+          capacityKw: 0,
+          heatingCapacityKw: 0,
+          floor: payload.idus[0]?.floor || 'Floor 1',
+          room: 'Main Shaft',
+          systemId: targetSystemId,
+          rotationDeg: 0,
+          inDesign: true,
+          inSld: true,
+          inFloorLayout: true,
+          connected: true,
+          parentId: upstreamForMainBl || undefined,
+          sldX: 460,
+          sldY: 160,
+          floorX: 400,
+          floorY: 150,
+          pipeLengthM: payload.pipeLengthM,
+          elevationM: 0,
+        };
+        running.push(iduRefItem);
+        addedEq.push(iduRefItem);
+        upsertReq(
+          iduRefCat,
+          payload.idus[0]?.floor || 'Floor 1',
+          'Main Shaft',
+          payload.iduSideRefnetQty
+        );
+
+        if (upstreamForMainBl) {
+          addedPipes.push({
+            pipeId: `PIPE-${nowSuffix}-BL`,
+            systemId: targetSystemId,
+            pipeType: 'Liquid',
+            fromEquipmentId: upstreamForMainBl,
+            toEquipmentId: refId,
+            diameterMm: payload.firstBranchLiquidMm,
+            gasDiameterMm: payload.firstBranchSuctionMm,
+            lengthM: payload.pipeLengthM,
+            lengthSource: 'manual',
+            elevationM: 0,
+            elbowCount: payload.elbows,
+            branchDirection: 'Right',
+            insulationSpec: '19mm Nitrile Rubber',
+            waypoints: [],
+          });
+        }
+        mainIduRefId = refId;
+      }
+
+      // Place Selected Indoor Units connected to IDU-Side Refnet
+      let iduCursor = 0;
+      for (const row of payload.idus) {
+        const iduCat = findCatalogModel(row.modelNumber, catalog);
+        if (!iduCat) continue;
+        for (let q = 0; q < row.qty; q += 1) {
+          const eqId = generateUniqueEquipmentId('IDU', running);
+          const col = iduCursor % 4;
+          const rowIdx = Math.floor(iduCursor / 4);
+          const branchLen = Math.max(4, Math.round(payload.pipeLengthM * 0.35));
+          const iduItem: EquipmentItem = {
+            recordId: `rec-${nowSuffix}-idu-${iduCursor}-${Math.random().toString(36).slice(2, 5)}`,
+            equipmentId: eqId,
+            category: iduCat.category,
+            type: iduCat.type,
+            modelNumber: iduCat.modelNumber,
+            manufacturer: iduCat.manufacturer,
+            capacityKw: iduCat.capacityKw,
+            heatingCapacityKw: iduCat.heatingCapacityKw,
+            hp: iduCat.hp,
+            floor: row.floor.trim() || 'Floor 1',
+            room: row.room.trim() || 'Zone A',
+            systemId: targetSystemId,
+            rotationDeg: 0,
+            inDesign: true,
+            inSld: true,
+            inFloorLayout: true,
+            connected: Boolean(mainIduRefId),
+            parentId: mainIduRefId || undefined,
+            sldX: 660 + col * 165,
+            sldY: 90 + rowIdx * 95,
+            floorX: 200 + col * 170,
+            floorY: 280 + rowIdx * 110,
+            pipeLengthM: branchLen,
+            elevationM: 0,
+          };
+          running.push(iduItem);
+          addedEq.push(iduItem);
+          if (mainIduRefId) {
+            addedPipes.push({
+              pipeId: `PIPE-${nowSuffix}-I${iduCursor}`,
+              systemId: targetSystemId,
+              pipeType: 'Liquid',
+              fromEquipmentId: mainIduRefId,
+              toEquipmentId: eqId,
+              diameterMm:
+                iduCat.nominalPipeLiquidMm ?? (iduCat.capacityKw <= 5.6 ? 6.4 : 9.5),
+              gasDiameterMm:
+                iduCat.nominalPipeGasMm ?? (iduCat.capacityKw <= 5.6 ? 12.7 : 15.9),
+              lengthM: branchLen,
+              lengthSource: 'manual',
+              elevationM: 0,
+              elbowCount: 1,
+              branchDirection: col % 2 === 0 ? 'Right' : 'Left',
+              insulationSpec: '19mm Nitrile Rubber',
+              waypoints: [],
+            });
+          }
+          iduCursor += 1;
+        }
+        upsertReq(iduCat, row.floor.trim() || 'Floor 1', row.room.trim() || 'Zone A', row.qty);
+      }
+
+      if (addedEq.length > 0) {
+        setHighlightedRecordId(addedEq[0].recordId);
+      }
+
+      return recalculateProjectEngineering(
+        {
+          ...prev,
+          details: {
+            ...prev.details,
+            projectName: payload.projectName.trim() || prev.details.projectName,
+            projectLocation: payload.projectLocation.trim() || prev.details.projectLocation,
+            requiredCapacityTr: payload.requiredCapacityTr,
+            defaultPipeLengthM: payload.pipeLengthM,
+            defaultElbows: payload.elbows,
+            dischargeType: payload.dischargeType,
+          },
+          systems: prev.systems.map((s) =>
+            s.id === targetSystemId
+              ? { ...s, dischargeType: payload.dischargeType }
+              : s
+          ),
+          equipment: running,
+          pipes: [...prev.pipes, ...addedPipes],
+          requirements: nextReqs,
+        },
+        targetSystemId,
+        catalog,
+        standards.firstBranchIduPiping
+      );
+    });
+
+    setSelectedSystemId(targetSystemId);
+    setDesignerSubView('sld');
+    setActiveTab('designer');
+    notify(
+      `Added ${payload.oduModelNumber}, Refnet(s), and ${payload.idus.reduce((s, r) => s + r.qty, 0)} IDU(s) to drawing.`
+    );
   };
 
   const handleAutoArrangeLayout = () => {
@@ -1684,10 +2073,20 @@ export default function App() {
                   <button
                     type="button"
                     onClick={() => {
-                      setShowDischargeModal(true);
+                      setShowCapacitySelectionModal(true);
                       setOpenMenu(null);
                     }}
                     className="w-full text-left px-3 py-1.5 hover:bg-blue-50 text-[#0B2C52] font-semibold"
+                  >
+                    Capacity, Pipe Sizing &amp; Refnet Selection...
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowDischargeModal(true);
+                      setOpenMenu(null);
+                    }}
+                    className="w-full text-left px-3 py-1.5 hover:bg-slate-50 text-slate-800"
                   >
                     Outdoor Unit Selection (Top / Side)...
                   </button>
@@ -1829,6 +2228,16 @@ export default function App() {
                   <button
                     type="button"
                     onClick={() => {
+                      setShowTechnicalStandardsModal(true);
+                      setOpenMenu(null);
+                    }}
+                    className="w-full text-left px-3 py-1.5 hover:bg-blue-50 text-[#0B2C52] font-semibold"
+                  >
+                    Blue Star Technical Standards DB...
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
                       setShowDischargeModal(true);
                       setOpenMenu(null);
                     }}
@@ -1958,6 +2367,16 @@ export default function App() {
                     className="w-full text-left px-3 py-1.5 hover:bg-slate-50 text-slate-800"
                   >
                     Equipment Library
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowTechnicalStandardsModal(true);
+                      setOpenMenu(null);
+                    }}
+                    className="w-full text-left px-3 py-1.5 hover:bg-blue-50 text-[#0B2C52] font-medium"
+                  >
+                    Technical Standards DB (5 Tables)
                   </button>
                   <button
                     type="button"
@@ -2178,6 +2597,7 @@ export default function App() {
                 },
               }))
             }
+            onOpenCapacitySelection={() => setShowCapacitySelectionModal(true)}
           />
         )}
 
@@ -2223,10 +2643,13 @@ export default function App() {
           <CapacityAndPipingView
             project={project}
             catalog={catalog}
+            standards={standards}
             summary={summary}
             selectedSystemId={selectedSystemId}
             onChangeSystemOduModel={handleChangeSystemOduModel}
             onUpdatePipingActuals={handleUpdatePipingActuals}
+            onOpenCapacitySelection={() => setShowCapacitySelectionModal(true)}
+            onOpenStandardsDb={() => setShowTechnicalStandardsModal(true)}
           />
         )}
 
@@ -2480,31 +2903,65 @@ export default function App() {
         />
       )}
 
-      {showNewProjectWizard && (
-        <NewProjectWizardModal
-          initialDetails={project.details}
+      {showCapacitySelectionModal && (
+        <CapacitySelectionModal
+          details={project.details}
           catalog={catalog}
-          onCreateProject={handleCreateProjectFromWizard}
-          onClose={() => setShowNewProjectWizard(false)}
+          standards={standards}
+          activeSystemLabel={
+            activeSystemObj
+              ? `Sys ${activeSystemObj.systemNumber} — ${activeSystemObj.name}`
+              : 'Sys 1 — Main Zone'
+          }
+          onApplySelection={handleApplyCapacitySelection}
+          onClose={() => setShowCapacitySelectionModal(false)}
         />
       )}
 
-      {showDischargeModal && (
-        <DischargeSelectionModal
-          currentDischarge={project.details.dischargeType}
-          catalog={catalog}
-          onSelect={handleSwitchDischargeType}
-          onClose={() => setShowDischargeModal(false)}
-        />
-      )}
-
-      {showPrintModal && (
-        <PrintDrawingModal
-          project={project}
-          summary={summary}
-          selectedSystemId={selectedSystemId}
-          onRecordExport={handleRecordExport}
-          onClose={() => setShowPrintModal(false)}
+      {showTechnicalStandardsModal && (
+        <TechnicalStandardsModal
+          standards={standards}
+          isAdmin={isAdmin}
+          userEmail={user?.email}
+          onSaveRow={async (tableKey: TechnicalStandardTableKey, row: Record<string, unknown>) => {
+            const res = await authFetch(`/api/standards/${encodeURIComponent(tableKey)}`, {
+              method: 'POST',
+              body: JSON.stringify(row),
+            });
+            const data = (await res.json().catch(() => ({}))) as {
+              error?: string;
+              standards?: TechnicalStandardsBundle;
+            };
+            if (!res.ok) {
+              throw new Error(data.error || `Failed (${res.status}) updating technical standard.`);
+            }
+            if (data.standards) {
+              setStandards(data.standards);
+            } else {
+              await refreshStandards();
+            }
+            notify('Saved Blue Star technical standard row to PostgreSQL.');
+          }}
+          onDeleteRow={async (tableKey: TechnicalStandardTableKey, id: number) => {
+            const res = await authFetch(
+              `/api/standards/${encodeURIComponent(tableKey)}/${id}`,
+              { method: 'DELETE' }
+            );
+            const data = (await res.json().catch(() => ({}))) as {
+              error?: string;
+              standards?: TechnicalStandardsBundle;
+            };
+            if (!res.ok) {
+              throw new Error(data.error || `Failed (${res.status}) deleting standard row.`);
+            }
+            if (data.standards) {
+              setStandards(data.standards);
+            } else {
+              await refreshStandards();
+            }
+            notify('Deleted technical standard row.');
+          }}
+          onClose={() => setShowTechnicalStandardsModal(false)}
         />
       )}
 

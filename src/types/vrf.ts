@@ -250,6 +250,10 @@ export interface ProjectDetails {
   projectNumber: string;
   projectDescription: string;
   siteAddress: string;
+  projectLocation?: string;
+  requiredCapacityTr?: number;
+  defaultPipeLengthM?: number;
+  defaultElbows?: number;
   date: string;
   dischargeType: 'Top Discharge' | 'Side Discharge';
   customer: {
@@ -448,3 +452,87 @@ export interface VerificationSummary {
   engineeringChecks: EngineeringCheckResult[];
   issues: DetectedIssue[];
 }
+
+export type TechnicalStandardTableKey =
+  | 'odu_branch_piping'
+  | 'first_branch_piping'
+  | 'odu_field_connections'
+  | 'idu_field_connections'
+  | 'refnet_standards';
+
+export interface OduBranchPipeStandard {
+  id?: number;
+  oduHp: number;
+  coolingCapacityKw: number;
+  dischargeType: string;
+  suctionDiaMm: number;
+  suctionDiaIn: string;
+  liquidDiaMm: number;
+  liquidDiaIn: string;
+  notes: string;
+}
+
+export interface FirstBranchIduPipeStandard {
+  id?: number;
+  capacityRangeLabel: string;
+  minCapacityKw: number;
+  maxCapacityKw: number;
+  minCapacityTr: number;
+  maxCapacityTr: number;
+  suctionDiaMm: number;
+  suctionDiaIn: string;
+  liquidDiaMm: number;
+  liquidDiaIn: string;
+  notes: string;
+}
+
+export interface OduFieldPipeStandard {
+  id?: number;
+  dischargeType: 'Top Discharge' | 'Side Discharge';
+  modelNumber: string;
+  oduHp: number;
+  coolingCapacityKw: number;
+  suctionDiaMm: number;
+  suctionDiaIn: string;
+  liquidDiaMm: number;
+  liquidDiaIn: string;
+  oilEqualisingMm: number | null;
+  oilEqualisingIn: string;
+  notes: string;
+}
+
+export interface IduFieldPipeStandard {
+  id?: number;
+  modelNumber: string;
+  iduType: string;
+  capacityTr: number;
+  coolingCapacityKw: number;
+  suctionDiaMm: number;
+  suctionDiaIn: string;
+  liquidDiaMm: number;
+  liquidDiaIn: string;
+  notes: string;
+}
+
+export interface RefnetStandardItem {
+  id?: number;
+  refnetSide: 'IDU_SIDE' | 'ODU_SIDE_INTERCONNECT';
+  modelNumber: string;
+  capacityRangeLabel: string;
+  minCapacityKw: number;
+  maxCapacityKw: number;
+  minCapacityTr: number;
+  maxCapacityTr: number;
+  suctionDiaMm?: number | null;
+  liquidDiaMm?: number | null;
+  notes: string;
+}
+
+export interface TechnicalStandardsBundle {
+  oduBranchPiping: OduBranchPipeStandard[];
+  firstBranchIduPiping: FirstBranchIduPipeStandard[];
+  oduFieldConnections: OduFieldPipeStandard[];
+  iduFieldConnections: IduFieldPipeStandard[];
+  refnetStandards: RefnetStandardItem[];
+}
+

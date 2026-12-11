@@ -751,6 +751,270 @@ export function findCatalogModel(
   );
 }
 
+export function mmToInchLabel(mm: number | null | undefined): string {
+  if (!mm || mm <= 0) return '—';
+  const rounded = Number(mm.toFixed(1));
+  const map: Record<number, string> = {
+    6.4: '1/4"',
+    9.5: '3/8"',
+    12.7: '1/2"',
+    15.9: '5/8"',
+    19.1: '3/4"',
+    22.2: '7/8"',
+    25.4: '1"',
+    28.6: '1-1/8"',
+    31.8: '1-1/4"',
+    34.9: '1-3/8"',
+    38.1: '1-1/2"',
+    41.3: '1-5/8"',
+    44.5: '1-3/4"',
+    54.0: '2-1/8"',
+  };
+  return map[rounded] || `${(mm / 25.4).toFixed(2)}"`;
+}
+
+export const DEFAULT_FIRST_BRANCH_IDU_STANDARDS: import('../types/vrf').FirstBranchIduPipeStandard[] = [
+  {
+    capacityRangeLabel: '≤ 5.6 kW (≤ 1.59 TR)',
+    minCapacityKw: 0,
+    maxCapacityKw: 5.6,
+    minCapacityTr: 0,
+    maxCapacityTr: Number((5.6 / 3.517).toFixed(2)),
+    suctionDiaMm: 12.7,
+    suctionDiaIn: '1/2"',
+    liquidDiaMm: 6.4,
+    liquidDiaIn: '1/4"',
+    notes: 'Table 4 BL — Sum of Connected IDU Capacity',
+  },
+  {
+    capacityRangeLabel: '5.61 – 16.0 kW (1.60 – 4.55 TR)',
+    minCapacityKw: 5.61,
+    maxCapacityKw: 16.0,
+    minCapacityTr: Number((5.61 / 3.517).toFixed(2)),
+    maxCapacityTr: Number((16.0 / 3.517).toFixed(2)),
+    suctionDiaMm: 15.9,
+    suctionDiaIn: '5/8"',
+    liquidDiaMm: 9.5,
+    liquidDiaIn: '3/8"',
+    notes: 'Table 4 BL — Sum of Connected IDU Capacity',
+  },
+  {
+    capacityRangeLabel: '16.01 – 22.4 kW (4.55 – 6.37 TR)',
+    minCapacityKw: 16.01,
+    maxCapacityKw: 22.4,
+    minCapacityTr: Number((16.01 / 3.517).toFixed(2)),
+    maxCapacityTr: Number((22.4 / 3.517).toFixed(2)),
+    suctionDiaMm: 19.1,
+    suctionDiaIn: '3/4"',
+    liquidDiaMm: 9.5,
+    liquidDiaIn: '3/8"',
+    notes: 'Table 4 BL — Sum of Connected IDU Capacity',
+  },
+  {
+    capacityRangeLabel: '22.41 – 33.5 kW (6.37 – 9.53 TR)',
+    minCapacityKw: 22.41,
+    maxCapacityKw: 33.5,
+    minCapacityTr: Number((22.41 / 3.517).toFixed(2)),
+    maxCapacityTr: Number((33.5 / 3.517).toFixed(2)),
+    suctionDiaMm: 22.2,
+    suctionDiaIn: '7/8"',
+    liquidDiaMm: 12.7,
+    liquidDiaIn: '1/2"',
+    notes: 'Table 4 BL — Sum of Connected IDU Capacity',
+  },
+  {
+    capacityRangeLabel: '33.51 – 45.0 kW (9.53 – 12.79 TR)',
+    minCapacityKw: 33.51,
+    maxCapacityKw: 45.0,
+    minCapacityTr: Number((33.51 / 3.517).toFixed(2)),
+    maxCapacityTr: Number((45.0 / 3.517).toFixed(2)),
+    suctionDiaMm: 28.6,
+    suctionDiaIn: '1-1/8"',
+    liquidDiaMm: 12.7,
+    liquidDiaIn: '1/2"',
+    notes: 'Table 4 BL — Sum of Connected IDU Capacity',
+  },
+  {
+    capacityRangeLabel: '45.01 – 68.0 kW (12.80 – 19.33 TR)',
+    minCapacityKw: 45.01,
+    maxCapacityKw: 68.0,
+    minCapacityTr: Number((45.01 / 3.517).toFixed(2)),
+    maxCapacityTr: Number((68.0 / 3.517).toFixed(2)),
+    suctionDiaMm: 28.6,
+    suctionDiaIn: '1-1/8"',
+    liquidDiaMm: 15.9,
+    liquidDiaIn: '5/8"',
+    notes: 'Table 4 BL — Sum of Connected IDU Capacity',
+  },
+  {
+    capacityRangeLabel: '68.01 – 101.0 kW (19.34 – 28.72 TR)',
+    minCapacityKw: 68.01,
+    maxCapacityKw: 101.0,
+    minCapacityTr: Number((68.01 / 3.517).toFixed(2)),
+    maxCapacityTr: Number((101.0 / 3.517).toFixed(2)),
+    suctionDiaMm: 34.9,
+    suctionDiaIn: '1-3/8"',
+    liquidDiaMm: 19.1,
+    liquidDiaIn: '3/4"',
+    notes: 'Table 4 BL — Sum of Connected IDU Capacity',
+  },
+  {
+    capacityRangeLabel: '101.01 – 135.0 kW (28.72 – 38.38 TR)',
+    minCapacityKw: 101.01,
+    maxCapacityKw: 135.0,
+    minCapacityTr: Number((101.01 / 3.517).toFixed(2)),
+    maxCapacityTr: Number((135.0 / 3.517).toFixed(2)),
+    suctionDiaMm: 41.3,
+    suctionDiaIn: '1-5/8"',
+    liquidDiaMm: 19.1,
+    liquidDiaIn: '3/4"',
+    notes: 'Table 4 BL — Sum of Connected IDU Capacity',
+  },
+  {
+    capacityRangeLabel: '> 135.0 kW (> 38.38 TR)',
+    minCapacityKw: 135.01,
+    maxCapacityKw: 999.0,
+    minCapacityTr: Number((135.01 / 3.517).toFixed(2)),
+    maxCapacityTr: 284.0,
+    suctionDiaMm: 44.5,
+    suctionDiaIn: '1-3/4"',
+    liquidDiaMm: 22.2,
+    liquidDiaIn: '7/8"',
+    notes: 'Table 4 BL — Sum of Connected IDU Capacity',
+  },
+];
+
+export const DEFAULT_TECHNICAL_STANDARDS: import('../types/vrf').TechnicalStandardsBundle = {
+  oduBranchPiping: VRF_CATALOG.filter((c) => c.category === 'OUTDOOR_UNIT').map((odu) => ({
+    oduHp: odu.hp || 0,
+    coolingCapacityKw: odu.capacityKw,
+    dischargeType: odu.dischargeType || odu.dischargeCompatibility || 'Top Discharge',
+    suctionDiaMm: odu.nominalPipeGasMm || 28.6,
+    suctionDiaIn: mmToInchLabel(odu.nominalPipeGasMm || 28.6),
+    liquidDiaMm: odu.nominalPipeLiquidMm || 12.7,
+    liquidDiaIn: mmToInchLabel(odu.nominalPipeLiquidMm || 12.7),
+    notes: `${odu.modelNumber} OL/ML Standard`,
+  })),
+  firstBranchIduPiping: DEFAULT_FIRST_BRANCH_IDU_STANDARDS,
+  oduFieldConnections: VRF_CATALOG.filter((c) => c.category === 'OUTDOOR_UNIT').map((odu) => {
+    const isTop = (odu.dischargeType || odu.dischargeCompatibility) !== 'Side Discharge';
+    const oilMm = isTop ? 9.5 : null;
+    return {
+      dischargeType: isTop ? 'Top Discharge' : 'Side Discharge',
+      modelNumber: odu.modelNumber,
+      oduHp: odu.hp || 0,
+      coolingCapacityKw: odu.capacityKw,
+      suctionDiaMm: odu.nominalPipeGasMm || 28.6,
+      suctionDiaIn: mmToInchLabel(odu.nominalPipeGasMm || 28.6),
+      liquidDiaMm: odu.nominalPipeLiquidMm || 12.7,
+      liquidDiaIn: mmToInchLabel(odu.nominalPipeLiquidMm || 12.7),
+      oilEqualisingMm: oilMm,
+      oilEqualisingIn: oilMm ? mmToInchLabel(oilMm) : '—',
+      notes: odu.description,
+    };
+  }),
+  iduFieldConnections: VRF_CATALOG.filter((c) => c.category === 'INDOOR_UNIT').map((idu) => ({
+    modelNumber: idu.modelNumber,
+    iduType: idu.type,
+    capacityTr: Number((idu.capacityKw / 3.517).toFixed(2)),
+    coolingCapacityKw: idu.capacityKw,
+    suctionDiaMm: idu.nominalPipeGasMm || (idu.capacityKw <= 5.6 ? 12.7 : 15.9),
+    suctionDiaIn: mmToInchLabel(idu.nominalPipeGasMm || (idu.capacityKw <= 5.6 ? 12.7 : 15.9)),
+    liquidDiaMm: idu.nominalPipeLiquidMm || (idu.capacityKw <= 5.6 ? 6.4 : 9.5),
+    liquidDiaIn: mmToInchLabel(idu.nominalPipeLiquidMm || (idu.capacityKw <= 5.6 ? 6.4 : 9.5)),
+    notes: idu.description,
+  })),
+  refnetStandards: VRF_CATALOG.filter((c) => c.category === 'REFRIGERANT_ACCESSORY').map((ref) => {
+    const isOduSide = ref.modelNumber.endsWith('-O') || ref.shortLabel.toLowerCase().includes('outdoor');
+    const minKw = ref.supportedCapacityMinKw ?? 0;
+    const maxKw = ref.supportedCapacityMaxKw ?? 224;
+    return {
+      refnetSide: isOduSide ? 'ODU_SIDE_INTERCONNECT' : 'IDU_SIDE',
+      modelNumber: ref.modelNumber,
+      capacityRangeLabel: `${minKw.toFixed(1)} – ${maxKw.toFixed(1)} kW (${(minKw / 3.517).toFixed(1)} – ${(maxKw / 3.517).toFixed(1)} TR)`,
+      minCapacityKw: minKw,
+      maxCapacityKw: maxKw,
+      minCapacityTr: Number((minKw / 3.517).toFixed(2)),
+      maxCapacityTr: Number((maxKw / 3.517).toFixed(2)),
+      suctionDiaMm: ref.nominalPipeGasMm ?? null,
+      liquidDiaMm: ref.nominalPipeLiquidMm ?? null,
+      notes: ref.description,
+    };
+  }),
+};
+
+/**
+ * Separate Function: Table 4 Pipe Sizing (First Branch to IDUs - BL)
+ * Strictly calculated using the SUM of IDU cooling capacity (never ODU TR alone).
+ */
+export function calculateFirstBranchPipesFromIduSum(
+  totalIduCapacityKw: number,
+  standards: import('../types/vrf').FirstBranchIduPipeStandard[] = DEFAULT_FIRST_BRANCH_IDU_STANDARDS
+) {
+  const safeKw = Math.max(0, totalIduCapacityKw);
+  const rows = (standards.length > 0 ? standards : DEFAULT_FIRST_BRANCH_IDU_STANDARDS)
+    .slice()
+    .sort((a, b) => a.maxCapacityKw - b.maxCapacityKw);
+
+  const matched =
+    rows.find((r) => safeKw >= r.minCapacityKw && safeKw <= r.maxCapacityKw) ||
+    rows.find((r) => safeKw <= r.maxCapacityKw) ||
+    rows[rows.length - 1];
+
+  return {
+    matchedRow: matched,
+    totalIduKw: Number(safeKw.toFixed(2)),
+    totalIduTr: Number((safeKw / 3.517).toFixed(2)),
+    suctionMm: matched.suctionDiaMm,
+    suctionIn: matched.suctionDiaIn || mmToInchLabel(matched.suctionDiaMm),
+    liquidMm: matched.liquidDiaMm,
+    liquidIn: matched.liquidDiaIn || mmToInchLabel(matched.liquidDiaMm),
+  };
+}
+
+/**
+ * Separate Function: Refnet Selection split strictly into IDU Side Refnet vs ODU Side Interconnecting Refnet.
+ */
+export function selectSeparateRefnetModels(
+  totalIduCapacityKw: number,
+  totalOduCapacityKw: number,
+  oduCount: number,
+  refnetStandards: import('../types/vrf').RefnetStandardItem[] = DEFAULT_TECHNICAL_STANDARDS.refnetStandards
+) {
+  const table =
+    refnetStandards.length > 0 ? refnetStandards : DEFAULT_TECHNICAL_STANDARDS.refnetStandards;
+
+  const iduSideOptions = table.filter((r) => r.refnetSide === 'IDU_SIDE');
+  const oduSideOptions = table.filter((r) => r.refnetSide === 'ODU_SIDE_INTERCONNECT');
+
+  const safeIduKw = Math.max(0, totalIduCapacityKw);
+  const recommendedIduSide =
+    iduSideOptions
+      .slice()
+      .sort((a, b) => a.maxCapacityKw - b.maxCapacityKw)
+      .find((r) => safeIduKw >= r.minCapacityKw && safeIduKw <= r.maxCapacityKw) ||
+    iduSideOptions.find((r) => safeIduKw <= r.maxCapacityKw) ||
+    iduSideOptions[0] ||
+    null;
+
+  const safeOduKw = Math.max(0, totalOduCapacityKw);
+  const recommendedOduSide =
+    oduCount > 1 || safeOduKw >= 60
+      ? oduSideOptions.find(
+          (r) => safeOduKw >= r.minCapacityKw && safeOduKw <= r.maxCapacityKw
+        ) ||
+        oduSideOptions[0] ||
+        null
+      : null;
+
+  return {
+    iduSideOptions,
+    recommendedIduSide,
+    oduSideOptions,
+    recommendedOduSide,
+  };
+}
+
 /**
  * Recommends a compatible Refnet model based on downstream connected cooling capacity (kW)
  */
@@ -762,25 +1026,19 @@ export function recommendRefnetModel(downstreamKw: number, isOutdoorHeader = fal
 }
 
 /**
- * Manufacturer VRF Piping Selection Table (Blue Star VRF V Plus R410A)
- * Calculates standard Liquid & Gas copper pipe diameters (mm) from downstream capacity (kW)
+ * Manufacturer VRF Piping Selection Table (Blue Star Table 4 First Branch to IDUs BL)
+ * Calculates standard Liquid & Suction/Gas copper pipe diameters (mm) from downstream IDU sum capacity (kW)
  */
 export function calculatePipeDiametersForCapacity(
   downstreamKw: number,
-  pipeType: 'Liquid' | 'Gas' | 'Suction' | 'Oil Equalising' = 'Liquid'
+  pipeType: 'Liquid' | 'Gas' | 'Suction' | 'Oil Equalising' = 'Liquid',
+  firstBranchStandards?: import('../types/vrf').FirstBranchIduPipeStandard[]
 ): { liquidMm: number; gasMm: number } {
   if (pipeType === 'Oil Equalising') {
     return { liquidMm: 6.4, gasMm: 6.4 };
   }
-  if (downstreamKw <= 5.6) return { liquidMm: 6.4, gasMm: 12.7 };
-  if (downstreamKw <= 16.0) return { liquidMm: 9.5, gasMm: 15.9 };
-  if (downstreamKw <= 22.4) return { liquidMm: 9.5, gasMm: 19.1 };
-  if (downstreamKw <= 33.5) return { liquidMm: 12.7, gasMm: 22.2 };
-  if (downstreamKw <= 45.0) return { liquidMm: 12.7, gasMm: 28.6 };
-  if (downstreamKw <= 68.0) return { liquidMm: 15.9, gasMm: 28.6 };
-  if (downstreamKw <= 101.0) return { liquidMm: 19.1, gasMm: 34.9 };
-  if (downstreamKw <= 135.0) return { liquidMm: 19.1, gasMm: 41.3 };
-  return { liquidMm: 22.2, gasMm: 44.5 };
+  const calc = calculateFirstBranchPipesFromIduSum(downstreamKw, firstBranchStandards);
+  return { liquidMm: calc.liquidMm, gasMm: calc.suctionMm };
 }
 
 export function formatCapacity(capacityKw: number, unit: 'KW' | 'TR'): string {

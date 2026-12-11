@@ -24,6 +24,7 @@ import {
   Redo2,
   RotateCw,
   Ruler,
+  Sliders,
   Trash2,
   Type,
   Undo2,
@@ -106,7 +107,18 @@ interface EquipmentDesignerProps {
   canRedo: boolean;
   onToggleGrid: () => void;
   onToggleSnap: () => void;
+  onOpenCapacitySelection?: () => void;
 }
+
+type PipeSubMode =
+  | 'branch'
+  | 'horizontal'
+  | 'vertical'
+  | 'elbow'
+  | 'odu_conn'
+  | 'idu_conn'
+  | 'refnet_conn'
+  | 'angled';
 
 type ToolMode =
   | { kind: 'select' }
@@ -158,6 +170,7 @@ export const EquipmentDesigner: React.FC<EquipmentDesignerProps> = ({
   canRedo,
   onToggleGrid,
   onToggleSnap,
+  onOpenCapacitySelection,
 }) => {
   const effectiveCatalog = catalog.length ? catalog : VRF_CATALOG;
   const catalogByModel = useMemo(
@@ -210,8 +223,8 @@ export const EquipmentDesigner: React.FC<EquipmentDesignerProps> = ({
   } | null>(null);
   const justFinishedMarqueeRef = useRef(false);
 
-  // Pipe drawing draft state (Ortho H/V vs Angled, Dual Liquid+Gas display)
-  const [pipeRouting, setPipeRouting] = useState<'ortho' | 'angled'>('ortho');
+  // Pipe drawing draft state (H-Pipe, V-Pipe, Branch, Elbow, ODU/IDU/Refnet Conn, Angled)
+  const [pipeRouting, setPipeRouting] = useState<PipeSubMode>('branch');
   const [showDualLiquidGas, setShowDualLiquidGas] = useState<boolean>(
     project.details.designCondition.systemType !== 'Cooling Only'
   );
@@ -504,7 +517,7 @@ export const EquipmentDesigner: React.FC<EquipmentDesignerProps> = ({
       floor: isOdu ? 'Terrace' : defaultFloor,
       room: isOdu ? 'ODU Deck' : defaultRoom,
       roomNumber: '',
-      pipeLengthM: isOdu ? '0' : '12',
+      pipeLengthM: isOdu ? '0' : String(project.details.defaultPipeLengthM ?? 12),
       elevationM: '0',
       connectFromEquipmentId: defaultParent,
     });
@@ -534,15 +547,18 @@ export const EquipmentDesigner: React.FC<EquipmentDesignerProps> = ({
 
     if (tool.kind === 'draw_pipe' && pipeDraftStart) {
       const { x, y } = toCanvasCoords(e.clientX, e.clientY);
-      if (pipeRouting === 'ortho') {
-        const last = pipeWaypoints[pipeWaypoints.length - 1] || pipeDraftStart;
+      const last = pipeWaypoints[pipeWaypoints.length - 1] || pipeDraftStart;
+      if (pipeRouting === 'horizontal') {
+        setPipeWaypoints((prev) => [...prev, { x, y: last.y }]);
+      } else if (pipeRouting === 'vertical') {
+        setPipeWaypoints((prev) => [...prev, { x: last.x, y }]);
+      } else if (pipeRouting === 'angled') {
+        setPipeWaypoints((prev) => [...prev, { x, y }]);
+      } else {
         const dx = Math.abs(x - last.x);
         const dy = Math.abs(y - last.y);
         const orthoPoint = dx >= dy ? { x, y: last.y } : { x: last.x, y };
         setPipeWaypoints((prev) => [...prev, orthoPoint]);
-      } else {
-        // Free / Angled manual waypoint
-        setPipeWaypoints((prev) => [...prev, { x, y }]);
       }
       return;
     }
@@ -664,19 +680,32 @@ export const EquipmentDesigner: React.FC<EquipmentDesignerProps> = ({
       ? Number((pixelLen / scale).toFixed(2))
       : item.pipeLengthM !== undefined && item.pipeLengthM > 0
       ? item.pipeLengthM
-      : 12.0;
+      : project.details.defaultPipeLengthM ?? 12.0;
+
+    const autoPipeType: PipeType =
+      pipeRouting === 'odu_conn' &&
+      fromItem.category === 'OUTDOOR_UNIT' &&
+      item.category === 'OUTDOOR_UNIT'
+        ? 'Oil Equalising'
+        : tool.pipeType;
+
+    const computedElbows = Math.max(
+      pipeWaypoints.length,
+      pipeRouting === 'elbow' ? Math.max(1, pipeWaypoints.length) : 0,
+      project.details.defaultElbows ?? 0
+    );
 
     setPendingPipe({
       systemId: item.systemId,
       fromEquipmentId: fromItem.equipmentId,
       toEquipmentId: item.equipmentId,
-      pipeType: tool.pipeType,
+      pipeType: autoPipeType,
       diameterMm: item.category === 'INDOOR_UNIT' && item.capacityKw <= 5.6 ? 6.4 : 9.5,
       gasDiameterMm: item.category === 'INDOOR_UNIT' && item.capacityKw <= 5.6 ? 12.7 : 15.9,
       lengthM: String(initialLenM),
       lengthSource: scale ? 'calibrated' : 'manual',
       elevationM: String(item.elevationM ?? 0),
-      elbowCount: '0',
+      elbowCount: String(computedElbows),
       branchDirection: 'Right',
       waypoints: pipeWaypoints,
     });
@@ -1170,9 +1199,9 @@ export const EquipmentDesigner: React.FC<EquipmentDesignerProps> = ({
               </div>
             )}
 
-            {/* Pipe Options: Type + Ortho/Angled + Dual Liq/Gas */}
+            {/* Pipe Options: Type + Explicit Pipe Drawing Sub-Tools */}
             {tool.kind === 'draw_pipe' && (
-              <div className="inline-flex items-center gap-1.5">
+              <div className="inline-flex flex-wrap items-center gap-1">
                 <select
                   value={tool.pipeType}
                   onChange={(e) =>
@@ -1185,14 +1214,36 @@ export const EquipmentDesigner: React.FC<EquipmentDesignerProps> = ({
                   <option value="Suction">Suction Pipe</option>
                   <option value="Oil Equalising">Oil Equalising Pipe</option>
                 </select>
-                <button
-                  type="button"
-                  onClick={() => setPipeRouting((r) => (r === 'ortho' ? 'angled' : 'ortho'))}
-                  className="px-2 py-1 rounded bg-sky-700 border border-sky-400 text-[11px]"
-                  title="Toggle Horizontal/Vertical Orthogonal vs Free Angled line segments"
-                >
-                  {pipeRouting === 'ortho' ? 'Ortho (H/V)' : 'Angled Line'}
-                </button>
+                {(
+                  [
+                    { id: 'horizontal', label: 'H-Pipe' },
+                    { id: 'vertical', label: 'V-Pipe' },
+                    { id: 'branch', label: 'Branch' },
+                    { id: 'elbow', label: 'Elbow' },
+                    { id: 'odu_conn', label: 'ODU Conn' },
+                    { id: 'idu_conn', label: 'IDU Conn' },
+                    { id: 'refnet_conn', label: 'Refnet Pt' },
+                    { id: 'angled', label: 'Angled' },
+                  ] as const
+                ).map((mode) => (
+                  <button
+                    key={mode.id}
+                    type="button"
+                    onClick={() => {
+                      setPipeRouting(mode.id);
+                      if (mode.id === 'odu_conn') {
+                        setTool({ kind: 'draw_pipe', pipeType: 'Liquid' });
+                      }
+                    }}
+                    className={`px-1.5 py-1 rounded border text-[10.5px] font-medium ${
+                      pipeRouting === mode.id
+                        ? 'bg-amber-400 text-slate-950 border-amber-500 font-bold'
+                        : 'bg-sky-800/80 text-white border-sky-500/40 hover:bg-sky-700'
+                    }`}
+                  >
+                    {mode.label}
+                  </button>
+                ))}
               </div>
             )}
 
@@ -1223,24 +1274,71 @@ export const EquipmentDesigner: React.FC<EquipmentDesignerProps> = ({
             </button>
             <button
               type="button"
-              onClick={() => setTool({ kind: 'annotate', annKind: 'text' })}
+              onClick={() => {
+                setAnnTextInput('ø15.9 / ø9.5 mm');
+                setTool({ kind: 'annotate', annKind: 'text' });
+              }}
               className={`px-2 py-1 rounded inline-flex items-center gap-1 ${
-                tool.kind === 'annotate' && tool.annKind === 'text'
+                tool.kind === 'annotate' &&
+                tool.annKind === 'text' &&
+                annTextInput.includes('ø')
                   ? 'bg-sky-600 text-white'
                   : 'bg-white/10 hover:bg-white/20'
               }`}
+              title="Place Pipe Size Callout Label on Drawing"
             >
               <Type className="w-3.5 h-3.5" />
-              Label
+              Pipe Label
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setAnnTextInput(selectedItem?.equipmentId || 'IDU-TAG');
+                setTool({ kind: 'annotate', annKind: 'text' });
+              }}
+              className={`px-2 py-1 rounded inline-flex items-center gap-1 ${
+                tool.kind === 'annotate' &&
+                tool.annKind === 'text' &&
+                !annTextInput.includes('ø')
+                  ? 'bg-sky-600 text-white'
+                  : 'bg-white/10 hover:bg-white/20'
+              }`}
+              title="Place Equipment Label on Drawing"
+            >
+              <Type className="w-3.5 h-3.5" />
+              Equip Label
             </button>
             {tool.kind === 'annotate' && (
               <input
                 type="text"
                 value={annTextInput}
                 onChange={(e) => setAnnTextInput(e.target.value)}
-                placeholder="Text..."
+                placeholder="Label text..."
                 className="bg-white text-slate-900 px-2 py-0.5 rounded text-xs w-28"
               />
+            )}
+
+            {(selectedPipeId || highlightedRecordId || selectedRecordIds.length > 0) && (
+              <button
+                type="button"
+                onClick={() => {
+                  if (selectedPipeId) {
+                    onDeletePipe(selectedPipeId);
+                    setSelectedPipeId(null);
+                  } else if (selectedRecordIds.length > 1) {
+                    onDeleteMultipleEquipment(selectedRecordIds);
+                    setSelectedRecordIds([]);
+                  } else if (highlightedRecordId) {
+                    onDeleteEquipment(highlightedRecordId);
+                    setSelectedRecordIds([]);
+                  }
+                }}
+                className="px-2.5 py-1 rounded bg-red-600 hover:bg-red-500 text-white font-semibold inline-flex items-center gap-1"
+                title="Delete Selected Equipment or Pipe (Delete / Backspace)"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+                Delete
+              </button>
             )}
 
             <span className="text-white/20 mx-0.5">|</span>
@@ -1701,6 +1799,16 @@ export const EquipmentDesigner: React.FC<EquipmentDesignerProps> = ({
             </div>
 
             <div className="p-2.5 border-t border-slate-200 bg-white space-y-1.5 text-xs">
+              {onOpenCapacitySelection && (
+                <button
+                  type="button"
+                  onClick={onOpenCapacitySelection}
+                  className="w-full py-1.5 px-2.5 bg-[#0052A5] hover:bg-[#004185] text-white rounded font-medium inline-flex items-center justify-center gap-1.5"
+                >
+                  <Sliders className="w-3.5 h-3.5" />
+                  Capacity &amp; Refnet Selection
+                </button>
+              )}
               <button
                 type="button"
                 onClick={onAutoArrangeLayout}
@@ -2065,22 +2173,26 @@ export const EquipmentDesigner: React.FC<EquipmentDesignerProps> = ({
                     );
                   })}
 
-                  {/* Active pipe draft preview (with live Ortho/Angled cursor tracking) */}
+                  {/* Active pipe draft preview (with live H/V/Branch/Elbow/Angled cursor tracking) */}
                   {pipeDraftStart && (() => {
                     const lastPt = pipeWaypoints[pipeWaypoints.length - 1] || pipeDraftStart;
                     const cx = snapCoord(cursorPos.x);
                     const cy = snapCoord(cursorPos.y);
                     const previewPts =
-                      pipeRouting === 'ortho'
-                        ? [
+                      pipeRouting === 'horizontal'
+                        ? [{ x: pipeDraftStart.x, y: pipeDraftStart.y }, ...pipeWaypoints, { x: cx, y: lastPt.y }]
+                        : pipeRouting === 'vertical'
+                        ? [{ x: pipeDraftStart.x, y: pipeDraftStart.y }, ...pipeWaypoints, { x: lastPt.x, y: cy }]
+                        : pipeRouting === 'angled'
+                        ? [{ x: pipeDraftStart.x, y: pipeDraftStart.y }, ...pipeWaypoints, { x: cx, y: cy }]
+                        : [
                             { x: pipeDraftStart.x, y: pipeDraftStart.y },
                             ...pipeWaypoints,
                             Math.abs(cx - lastPt.x) >= Math.abs(cy - lastPt.y)
                               ? { x: cx, y: lastPt.y }
                               : { x: lastPt.x, y: cy },
                             { x: cx, y: cy },
-                          ]
-                        : [{ x: pipeDraftStart.x, y: pipeDraftStart.y }, ...pipeWaypoints, { x: cx, y: cy }];
+                          ];
 
                     return (
                       <path

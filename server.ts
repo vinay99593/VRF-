@@ -8,15 +8,24 @@ import {
   bulkUpsertCatalogItemsInDb,
   deleteCatalogItemInDb,
   deleteProjectInDb,
+  deleteStandardRowInDb,
   getCatalogFromDb,
   getOrCreateUser,
   getProjectByKey,
+  getTechnicalStandardsFromDb,
+  isAdminEmail,
   listUserProjects,
   recordProjectFileExport,
   saveProjectToDb,
   upsertCatalogItemInDb,
+  upsertStandardRowInDb,
 } from './src/db/projects.ts';
-import type { CatalogItem, VerificationSummary, VrfProject } from './src/types/vrf.ts';
+import type {
+  CatalogItem,
+  TechnicalStandardTableKey,
+  VerificationSummary,
+  VrfProject,
+} from './src/types/vrf.ts';
 
 dotenv.config();
 
@@ -64,9 +73,91 @@ app.get('/api/me', requireAuth, async (req: AuthRequest, res) => {
       req.user!.email ?? '',
       (req.user!.name as string | undefined) ?? ''
     );
-    res.json({ user });
+    const isAdmin = user.role === 'admin' || isAdminEmail(req.user!.email);
+    res.json({ user, isAdmin });
   } catch (error) {
     const message = error instanceof Error ? error.message : 'Failed to load profile';
+    res.status(500).json({ error: message });
+  }
+});
+
+// Blue Star Technical Standards Database (5 Separate Tables; Read All, Admin-Only Write)
+const VALID_STANDARD_TABLES = new Set<TechnicalStandardTableKey>([
+  'odu_branch_piping',
+  'first_branch_piping',
+  'odu_field_connections',
+  'idu_field_connections',
+  'refnet_standards',
+]);
+
+app.get('/api/standards', async (_req, res) => {
+  try {
+    const standards = await getTechnicalStandardsFromDb();
+    res.json({ standards });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : 'Failed to load technical standards';
+    res.status(500).json({ error: message });
+  }
+});
+
+app.post('/api/standards/:tableKey', requireAuth, async (req: AuthRequest, res) => {
+  try {
+    const dbUser = await getOrCreateUser(
+      req.user!.uid,
+      req.user!.email ?? '',
+      (req.user!.name as string | undefined) ?? ''
+    );
+    if (dbUser.role !== 'admin' && !isAdminEmail(req.user!.email)) {
+      res.status(403).json({
+        error: 'Forbidden: Only authorized Blue Star Admin can edit technical standards.',
+      });
+      return;
+    }
+    const tableKey = String(req.params.tableKey || '') as TechnicalStandardTableKey;
+    if (!VALID_STANDARD_TABLES.has(tableKey)) {
+      res.status(400).json({ error: 'Invalid standard table key.' });
+      return;
+    }
+    const row = await upsertStandardRowInDb(
+      tableKey,
+      (req.body && typeof req.body === 'object' ? req.body : {}) as Record<string, unknown>
+    );
+    const standards = await getTechnicalStandardsFromDb();
+    res.json({ row, standards });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : 'Failed to save standard row';
+    res.status(500).json({ error: message });
+  }
+});
+
+app.delete('/api/standards/:tableKey/:id', requireAuth, async (req: AuthRequest, res) => {
+  try {
+    const dbUser = await getOrCreateUser(
+      req.user!.uid,
+      req.user!.email ?? '',
+      (req.user!.name as string | undefined) ?? ''
+    );
+    if (dbUser.role !== 'admin' && !isAdminEmail(req.user!.email)) {
+      res.status(403).json({
+        error: 'Forbidden: Only authorized Blue Star Admin can delete technical standards.',
+      });
+      return;
+    }
+    const tableKey = String(req.params.tableKey || '') as TechnicalStandardTableKey;
+    const rowId = Number(req.params.id);
+    if (!VALID_STANDARD_TABLES.has(tableKey) || !Number.isInteger(rowId) || rowId <= 0) {
+      res.status(400).json({ error: 'Invalid standard table key or row ID.' });
+      return;
+    }
+    const deleted = await deleteStandardRowInDb(tableKey, rowId);
+    if (!deleted) {
+      res.status(404).json({ error: 'Standard row not found.' });
+      return;
+    }
+    const standards = await getTechnicalStandardsFromDb();
+    res.json({ deleted: true, standards });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : 'Failed to delete standard row';
     res.status(500).json({ error: message });
   }
 });

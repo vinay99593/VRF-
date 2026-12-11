@@ -101,6 +101,7 @@ export const projects = pgTable('projects', {
   projectNumber: text('project_number').notNull().default(''),
   projectName: text('project_name').notNull(),
   siteAddress: text('site_address').notNull().default(''),
+  projectLocation: text('project_location').notNull().default(''),
   projectDescription: text('project_description').notNull().default(''),
   projectDate: text('project_date').notNull().default(''),
   dischargeType: text('discharge_type').notNull().default('Top Discharge'),
@@ -222,4 +223,82 @@ export const projectFiles = pgTable('project_files', {
   fileType: text('file_type').notNull(),
   byteSize: integer('byte_size').notNull().default(0),
   createdAt: timestamp('created_at').defaultNow().notNull(),
+});
+
+// 1. ODU Branch Piping (OL / ML)
+export const oduBranchPipingStandards = pgTable('odu_branch_piping_standards', {
+  id: serial('id').primaryKey(),
+  oduHp: doublePrecision('odu_hp').notNull(),
+  coolingCapacityKw: doublePrecision('cooling_capacity_kw').notNull().default(0),
+  dischargeType: text('discharge_type').notNull().default('Top Discharge'),
+  suctionDiaMm: doublePrecision('suction_dia_mm').notNull(),
+  suctionDiaIn: text('suction_dia_in').notNull(),
+  liquidDiaMm: doublePrecision('liquid_dia_mm').notNull(),
+  liquidDiaIn: text('liquid_dia_in').notNull(),
+  notes: text('notes').notNull().default(''),
+  updatedAt: timestamp('updated_at').defaultNow().notNull(),
+});
+
+// 2. First Branch to IDUs (BL - Table 4)
+export const firstBranchPipingStandards = pgTable('first_branch_piping_standards', {
+  id: serial('id').primaryKey(),
+  capacityRangeLabel: text('capacity_range_label').notNull(),
+  minCapacityKw: doublePrecision('min_capacity_kw').notNull().default(0),
+  maxCapacityKw: doublePrecision('max_capacity_kw').notNull().default(0),
+  minCapacityTr: doublePrecision('min_capacity_tr').notNull().default(0),
+  maxCapacityTr: doublePrecision('max_capacity_tr').notNull().default(0),
+  suctionDiaMm: doublePrecision('suction_dia_mm').notNull(),
+  suctionDiaIn: text('suction_dia_in').notNull(),
+  liquidDiaMm: doublePrecision('liquid_dia_mm').notNull(),
+  liquidDiaIn: text('liquid_dia_in').notNull(),
+  notes: text('notes').notNull().default(''),
+  updatedAt: timestamp('updated_at').defaultNow().notNull(),
+});
+
+// 3. ODU Field Pipe Connection
+export const oduFieldPipeStandards = pgTable('odu_field_pipe_standards', {
+  id: serial('id').primaryKey(),
+  dischargeType: text('discharge_type').notNull().default('Top Discharge'),
+  modelNumber: text('model_number').notNull(),
+  oduHp: doublePrecision('odu_hp').notNull().default(0),
+  coolingCapacityKw: doublePrecision('cooling_capacity_kw').notNull().default(0),
+  suctionDiaMm: doublePrecision('suction_dia_mm').notNull(),
+  suctionDiaIn: text('suction_dia_in').notNull(),
+  liquidDiaMm: doublePrecision('liquid_dia_mm').notNull(),
+  liquidDiaIn: text('liquid_dia_in').notNull(),
+  oilEqualisingMm: doublePrecision('oil_equalising_mm'),
+  oilEqualisingIn: text('oil_equalising_in').notNull().default(''),
+  notes: text('notes').notNull().default(''),
+  updatedAt: timestamp('updated_at').defaultNow().notNull(),
+});
+
+// 4. IDU Field Pipe Connection
+export const iduFieldPipeStandards = pgTable('idu_field_pipe_standards', {
+  id: serial('id').primaryKey(),
+  modelNumber: text('model_number').notNull(),
+  iduType: text('idu_type').notNull(),
+  capacityTr: doublePrecision('capacity_tr').notNull().default(0),
+  coolingCapacityKw: doublePrecision('cooling_capacity_kw').notNull().default(0),
+  suctionDiaMm: doublePrecision('suction_dia_mm').notNull(),
+  suctionDiaIn: text('suction_dia_in').notNull(),
+  liquidDiaMm: doublePrecision('liquid_dia_mm').notNull(),
+  liquidDiaIn: text('liquid_dia_in').notNull(),
+  notes: text('notes').notNull().default(''),
+  updatedAt: timestamp('updated_at').defaultNow().notNull(),
+});
+
+// 5. Refnet Standards (IDU_SIDE vs ODU_SIDE_INTERCONNECT)
+export const refnetStandards = pgTable('refnet_standards', {
+  id: serial('id').primaryKey(),
+  refnetSide: text('refnet_side').notNull(), // 'IDU_SIDE' | 'ODU_SIDE_INTERCONNECT'
+  modelNumber: text('model_number').notNull(),
+  capacityRangeLabel: text('capacity_range_label').notNull(),
+  minCapacityKw: doublePrecision('min_capacity_kw').notNull().default(0),
+  maxCapacityKw: doublePrecision('max_capacity_kw').notNull().default(0),
+  minCapacityTr: doublePrecision('min_capacity_tr').notNull().default(0),
+  maxCapacityTr: doublePrecision('max_capacity_tr').notNull().default(0),
+  suctionDiaMm: doublePrecision('suction_dia_mm'),
+  liquidDiaMm: doublePrecision('liquid_dia_mm'),
+  notes: text('notes').notNull().default(''),
+  updatedAt: timestamp('updated_at').defaultNow().notNull(),
 });

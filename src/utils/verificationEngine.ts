@@ -13,6 +13,7 @@ import {
   EquipmentCategory,
   EquipmentItem,
   EquipmentScheduleRow,
+  FirstBranchIduPipeStandard,
   PipeDiameterSummary,
   ScheduleStatus,
   SystemCapacitySummary,
@@ -74,7 +75,8 @@ export function computeDownstreamCapacityKw(
 export function recalculateProjectEngineering(
   project: VrfProject,
   targetSystemId: string | 'ALL' = 'ALL',
-  catalog: CatalogItem[] = VRF_CATALOG
+  catalog: CatalogItem[] = VRF_CATALOG,
+  firstBranchStandards?: FirstBranchIduPipeStandard[]
 ): VrfProject {
   const nextPipes = project.pipes.map((pipe) => {
     if (targetSystemId !== 'ALL' && pipe.systemId !== targetSystemId) {
@@ -92,7 +94,11 @@ export function recalculateProjectEngineering(
         : project.equipment.find(
             (e) => e.systemId === pipe.systemId && e.equipmentId === pipe.toEquipmentId
           )?.capacityKw || 14.0;
-    const calc = calculatePipeDiametersForCapacity(fallbackKw, pipe.pipeType);
+    const calc = calculatePipeDiametersForCapacity(
+      fallbackKw,
+      pipe.pipeType,
+      firstBranchStandards
+    );
     return {
       ...pipe,
       diameterMm: calc.liquidMm,

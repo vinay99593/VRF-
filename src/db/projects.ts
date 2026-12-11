@@ -1,6 +1,17 @@
-import { and, desc, eq } from 'drizzle-orm';
-import { VRF_CATALOG } from '../data/catalog.ts';
-import type { CatalogItem, VerificationSummary, VrfProject } from '../types/vrf.ts';
+import { and, asc, desc, eq } from 'drizzle-orm';
+import { DEFAULT_TECHNICAL_STANDARDS, VRF_CATALOG } from '../data/catalog.ts';
+import type {
+  CatalogItem,
+  FirstBranchIduPipeStandard,
+  IduFieldPipeStandard,
+  OduBranchPipeStandard,
+  OduFieldPipeStandard,
+  RefnetStandardItem,
+  TechnicalStandardTableKey,
+  TechnicalStandardsBundle,
+  VerificationSummary,
+  VrfProject,
+} from '../types/vrf.ts';
 import { db } from './index.ts';
 import {
   calculationResults,
@@ -10,21 +21,33 @@ import {
   engineers,
   equipmentCatalog,
   equipmentItems,
+  firstBranchPipingStandards,
+  iduFieldPipeStandards,
+  oduBranchPipingStandards,
+  oduFieldPipeStandards,
   projectFiles,
   projects,
+  refnetStandards,
   refrigerantPipes,
   users,
   vrfSystems,
 } from './schema.ts';
 
+export const ADMIN_EMAIL = 'vinay99593@gmail.com';
+
+export function isAdminEmail(email: string | undefined | null): boolean {
+  return String(email || '').trim().toLowerCase() === ADMIN_EMAIL;
+}
+
 export async function getOrCreateUser(uid: string, email: string, displayName = '') {
   try {
+    const role = isAdminEmail(email) ? 'admin' : 'engineer';
     const result = await db
       .insert(users)
-      .values({ uid, email, displayName })
+      .values({ uid, email, displayName, role })
       .onConflictDoUpdate({
         target: users.uid,
-        set: { email, displayName },
+        set: { email, displayName, role },
       })
       .returning();
     return result[0];
@@ -325,6 +348,7 @@ export async function saveProjectToDb(
           projectNumber: project.details.projectNumber || '',
           projectName: project.details.projectName || 'Untitled VRF Project',
           siteAddress: project.details.siteAddress || '',
+          projectLocation: project.details.projectLocation || '',
           projectDescription: project.details.projectDescription || '',
           projectDate: project.details.date || '',
           dischargeType: project.details.dischargeType,
@@ -349,6 +373,7 @@ export async function saveProjectToDb(
             projectNumber: project.details.projectNumber || '',
             projectName: project.details.projectName || 'Untitled VRF Project',
             siteAddress: project.details.siteAddress || '',
+            projectLocation: project.details.projectLocation || '',
             projectDescription: project.details.projectDescription || '',
             projectDate: project.details.date || '',
             dischargeType: project.details.dischargeType,
@@ -517,3 +542,347 @@ export async function recordProjectFileExport(
     console.error('Failed to log exported file:', error);
   }
 }
+
+export async function getTechnicalStandardsFromDb(): Promise<TechnicalStandardsBundle> {
+  try {
+    let oduBranch = await db
+      .select()
+      .from(oduBranchPipingStandards)
+      .orderBy(asc(oduBranchPipingStandards.oduHp));
+    if (oduBranch.length === 0) {
+      await db.insert(oduBranchPipingStandards).values(DEFAULT_TECHNICAL_STANDARDS.oduBranchPiping);
+      oduBranch = await db
+        .select()
+        .from(oduBranchPipingStandards)
+        .orderBy(asc(oduBranchPipingStandards.oduHp));
+    }
+
+    let firstBranch = await db
+      .select()
+      .from(firstBranchPipingStandards)
+      .orderBy(asc(firstBranchPipingStandards.maxCapacityKw));
+    if (firstBranch.length === 0) {
+      await db
+        .insert(firstBranchPipingStandards)
+        .values(DEFAULT_TECHNICAL_STANDARDS.firstBranchIduPiping);
+      firstBranch = await db
+        .select()
+        .from(firstBranchPipingStandards)
+        .orderBy(asc(firstBranchPipingStandards.maxCapacityKw));
+    }
+
+    let oduField = await db
+      .select()
+      .from(oduFieldPipeStandards)
+      .orderBy(asc(oduFieldPipeStandards.dischargeType), asc(oduFieldPipeStandards.oduHp));
+    if (oduField.length === 0) {
+      await db.insert(oduFieldPipeStandards).values(DEFAULT_TECHNICAL_STANDARDS.oduFieldConnections);
+      oduField = await db
+        .select()
+        .from(oduFieldPipeStandards)
+        .orderBy(asc(oduFieldPipeStandards.dischargeType), asc(oduFieldPipeStandards.oduHp));
+    }
+
+    let iduField = await db
+      .select()
+      .from(iduFieldPipeStandards)
+      .orderBy(asc(iduFieldPipeStandards.coolingCapacityKw));
+    if (iduField.length === 0) {
+      await db.insert(iduFieldPipeStandards).values(DEFAULT_TECHNICAL_STANDARDS.iduFieldConnections);
+      iduField = await db
+        .select()
+        .from(iduFieldPipeStandards)
+        .orderBy(asc(iduFieldPipeStandards.coolingCapacityKw));
+    }
+
+    let refnets = await db
+      .select()
+      .from(refnetStandards)
+      .orderBy(asc(refnetStandards.refnetSide), asc(refnetStandards.maxCapacityKw));
+    if (refnets.length === 0) {
+      await db.insert(refnetStandards).values(DEFAULT_TECHNICAL_STANDARDS.refnetStandards);
+      refnets = await db
+        .select()
+        .from(refnetStandards)
+        .orderBy(asc(refnetStandards.refnetSide), asc(refnetStandards.maxCapacityKw));
+    }
+
+    return {
+      oduBranchPiping: oduBranch.map((r) => ({
+        id: r.id,
+        oduHp: r.oduHp,
+        coolingCapacityKw: r.coolingCapacityKw,
+        dischargeType: r.dischargeType,
+        suctionDiaMm: r.suctionDiaMm,
+        suctionDiaIn: r.suctionDiaIn,
+        liquidDiaMm: r.liquidDiaMm,
+        liquidDiaIn: r.liquidDiaIn,
+        notes: r.notes,
+      })),
+      firstBranchIduPiping: firstBranch.map((r) => ({
+        id: r.id,
+        capacityRangeLabel: r.capacityRangeLabel,
+        minCapacityKw: r.minCapacityKw,
+        maxCapacityKw: r.maxCapacityKw,
+        minCapacityTr: r.minCapacityTr,
+        maxCapacityTr: r.maxCapacityTr,
+        suctionDiaMm: r.suctionDiaMm,
+        suctionDiaIn: r.suctionDiaIn,
+        liquidDiaMm: r.liquidDiaMm,
+        liquidDiaIn: r.liquidDiaIn,
+        notes: r.notes,
+      })),
+      oduFieldConnections: oduField.map((r) => ({
+        id: r.id,
+        dischargeType:
+          r.dischargeType === 'Side Discharge' ? 'Side Discharge' : 'Top Discharge',
+        modelNumber: r.modelNumber,
+        oduHp: r.oduHp,
+        coolingCapacityKw: r.coolingCapacityKw,
+        suctionDiaMm: r.suctionDiaMm,
+        suctionDiaIn: r.suctionDiaIn,
+        liquidDiaMm: r.liquidDiaMm,
+        liquidDiaIn: r.liquidDiaIn,
+        oilEqualisingMm: r.oilEqualisingMm,
+        oilEqualisingIn: r.oilEqualisingIn,
+        notes: r.notes,
+      })),
+      iduFieldConnections: iduField.map((r) => ({
+        id: r.id,
+        modelNumber: r.modelNumber,
+        iduType: r.iduType,
+        capacityTr: r.capacityTr,
+        coolingCapacityKw: r.coolingCapacityKw,
+        suctionDiaMm: r.suctionDiaMm,
+        suctionDiaIn: r.suctionDiaIn,
+        liquidDiaMm: r.liquidDiaMm,
+        liquidDiaIn: r.liquidDiaIn,
+        notes: r.notes,
+      })),
+      refnetStandards: refnets.map((r) => ({
+        id: r.id,
+        refnetSide:
+          r.refnetSide === 'ODU_SIDE_INTERCONNECT' ? 'ODU_SIDE_INTERCONNECT' : 'IDU_SIDE',
+        modelNumber: r.modelNumber,
+        capacityRangeLabel: r.capacityRangeLabel,
+        minCapacityKw: r.minCapacityKw,
+        maxCapacityKw: r.maxCapacityKw,
+        minCapacityTr: r.minCapacityTr,
+        maxCapacityTr: r.maxCapacityTr,
+        suctionDiaMm: r.suctionDiaMm,
+        liquidDiaMm: r.liquidDiaMm,
+        notes: r.notes,
+      })),
+    };
+  } catch (error) {
+    console.error('Failed to load Blue Star technical standards:', error);
+    throw new Error('Failed to load Blue Star technical standards.', { cause: error });
+  }
+}
+
+export async function upsertStandardRowInDb(
+  tableKey: TechnicalStandardTableKey,
+  row: Record<string, unknown>
+) {
+  try {
+    const id = typeof row.id === 'number' && row.id > 0 ? row.id : undefined;
+    if (tableKey === 'odu_branch_piping') {
+      const data = row as unknown as OduBranchPipeStandard;
+      const values = {
+        oduHp: Number(data.oduHp) || 0,
+        coolingCapacityKw: Number(data.coolingCapacityKw) || 0,
+        dischargeType: String(data.dischargeType || 'Top Discharge'),
+        suctionDiaMm: Number(data.suctionDiaMm) || 0,
+        suctionDiaIn: String(data.suctionDiaIn || ''),
+        liquidDiaMm: Number(data.liquidDiaMm) || 0,
+        liquidDiaIn: String(data.liquidDiaIn || ''),
+        notes: String(data.notes || ''),
+        updatedAt: new Date(),
+      };
+      if (id) {
+        const res = await db
+          .update(oduBranchPipingStandards)
+          .set(values)
+          .where(eq(oduBranchPipingStandards.id, id))
+          .returning();
+        return res[0];
+      }
+      const res = await db.insert(oduBranchPipingStandards).values(values).returning();
+      return res[0];
+    }
+
+    if (tableKey === 'first_branch_piping') {
+      const data = row as unknown as FirstBranchIduPipeStandard;
+      const values = {
+        capacityRangeLabel: String(data.capacityRangeLabel || ''),
+        minCapacityKw: Number(data.minCapacityKw) || 0,
+        maxCapacityKw: Number(data.maxCapacityKw) || 0,
+        minCapacityTr: Number(data.minCapacityTr) || 0,
+        maxCapacityTr: Number(data.maxCapacityTr) || 0,
+        suctionDiaMm: Number(data.suctionDiaMm) || 0,
+        suctionDiaIn: String(data.suctionDiaIn || ''),
+        liquidDiaMm: Number(data.liquidDiaMm) || 0,
+        liquidDiaIn: String(data.liquidDiaIn || ''),
+        notes: String(data.notes || ''),
+        updatedAt: new Date(),
+      };
+      if (id) {
+        const res = await db
+          .update(firstBranchPipingStandards)
+          .set(values)
+          .where(eq(firstBranchPipingStandards.id, id))
+          .returning();
+        return res[0];
+      }
+      const res = await db.insert(firstBranchPipingStandards).values(values).returning();
+      return res[0];
+    }
+
+    if (tableKey === 'odu_field_connections') {
+      const data = row as unknown as OduFieldPipeStandard;
+      const values = {
+        dischargeType:
+          data.dischargeType === 'Side Discharge' ? 'Side Discharge' : 'Top Discharge',
+        modelNumber: String(data.modelNumber || '').trim(),
+        oduHp: Number(data.oduHp) || 0,
+        coolingCapacityKw: Number(data.coolingCapacityKw) || 0,
+        suctionDiaMm: Number(data.suctionDiaMm) || 0,
+        suctionDiaIn: String(data.suctionDiaIn || ''),
+        liquidDiaMm: Number(data.liquidDiaMm) || 0,
+        liquidDiaIn: String(data.liquidDiaIn || ''),
+        oilEqualisingMm:
+          data.oilEqualisingMm !== null && data.oilEqualisingMm !== undefined
+            ? Number(data.oilEqualisingMm)
+            : null,
+        oilEqualisingIn: String(data.oilEqualisingIn || '—'),
+        notes: String(data.notes || ''),
+        updatedAt: new Date(),
+      };
+      if (id) {
+        const res = await db
+          .update(oduFieldPipeStandards)
+          .set(values)
+          .where(eq(oduFieldPipeStandards.id, id))
+          .returning();
+        return res[0];
+      }
+      const res = await db.insert(oduFieldPipeStandards).values(values).returning();
+      return res[0];
+    }
+
+    if (tableKey === 'idu_field_connections') {
+      const data = row as unknown as IduFieldPipeStandard;
+      const values = {
+        modelNumber: String(data.modelNumber || '').trim(),
+        iduType: String(data.iduType || '').trim(),
+        capacityTr: Number(data.capacityTr) || 0,
+        coolingCapacityKw: Number(data.coolingCapacityKw) || 0,
+        suctionDiaMm: Number(data.suctionDiaMm) || 0,
+        suctionDiaIn: String(data.suctionDiaIn || ''),
+        liquidDiaMm: Number(data.liquidDiaMm) || 0,
+        liquidDiaIn: String(data.liquidDiaIn || ''),
+        notes: String(data.notes || ''),
+        updatedAt: new Date(),
+      };
+      if (id) {
+        const res = await db
+          .update(iduFieldPipeStandards)
+          .set(values)
+          .where(eq(iduFieldPipeStandards.id, id))
+          .returning();
+        return res[0];
+      }
+      const res = await db.insert(iduFieldPipeStandards).values(values).returning();
+      return res[0];
+    }
+
+    if (tableKey === 'refnet_standards') {
+      const data = row as unknown as RefnetStandardItem;
+      const values = {
+        refnetSide:
+          data.refnetSide === 'ODU_SIDE_INTERCONNECT'
+            ? 'ODU_SIDE_INTERCONNECT'
+            : 'IDU_SIDE',
+        modelNumber: String(data.modelNumber || '').trim(),
+        capacityRangeLabel: String(data.capacityRangeLabel || ''),
+        minCapacityKw: Number(data.minCapacityKw) || 0,
+        maxCapacityKw: Number(data.maxCapacityKw) || 0,
+        minCapacityTr: Number(data.minCapacityTr) || 0,
+        maxCapacityTr: Number(data.maxCapacityTr) || 0,
+        suctionDiaMm:
+          data.suctionDiaMm !== null && data.suctionDiaMm !== undefined
+            ? Number(data.suctionDiaMm)
+            : null,
+        liquidDiaMm:
+          data.liquidDiaMm !== null && data.liquidDiaMm !== undefined
+            ? Number(data.liquidDiaMm)
+            : null,
+        notes: String(data.notes || ''),
+        updatedAt: new Date(),
+      };
+      if (id) {
+        const res = await db
+          .update(refnetStandards)
+          .set(values)
+          .where(eq(refnetStandards.id, id))
+          .returning();
+        return res[0];
+      }
+      const res = await db.insert(refnetStandards).values(values).returning();
+      return res[0];
+    }
+
+    throw new Error('Unsupported standard table key.');
+  } catch (error) {
+    console.error('Failed to save standard row:', error);
+    throw new Error('Failed to save technical standard row.', { cause: error });
+  }
+}
+
+export async function deleteStandardRowInDb(
+  tableKey: TechnicalStandardTableKey,
+  rowId: number
+) {
+  try {
+    if (tableKey === 'odu_branch_piping') {
+      const del = await db
+        .delete(oduBranchPipingStandards)
+        .where(eq(oduBranchPipingStandards.id, rowId))
+        .returning();
+      return del.length > 0;
+    }
+    if (tableKey === 'first_branch_piping') {
+      const del = await db
+        .delete(firstBranchPipingStandards)
+        .where(eq(firstBranchPipingStandards.id, rowId))
+        .returning();
+      return del.length > 0;
+    }
+    if (tableKey === 'odu_field_connections') {
+      const del = await db
+        .delete(oduFieldPipeStandards)
+        .where(eq(oduFieldPipeStandards.id, rowId))
+        .returning();
+      return del.length > 0;
+    }
+    if (tableKey === 'idu_field_connections') {
+      const del = await db
+        .delete(iduFieldPipeStandards)
+        .where(eq(iduFieldPipeStandards.id, rowId))
+        .returning();
+      return del.length > 0;
+    }
+    if (tableKey === 'refnet_standards') {
+      const del = await db
+        .delete(refnetStandards)
+        .where(eq(refnetStandards.id, rowId))
+        .returning();
+      return del.length > 0;
+    }
+    return false;
+  } catch (error) {
+    console.error('Failed to delete standard row:', error);
+    throw new Error('Failed to delete technical standard row.', { cause: error });
+  }
+}
+

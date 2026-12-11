@@ -1,24 +1,43 @@
 import React from 'react';
-import { AlertTriangle, CheckCircle2 } from 'lucide-react';
-import { VRF_CATALOG, formatCapacity, formatPipeLength, formatRefrigerant } from '../data/catalog';
-import { CatalogItem, PipingActuals, VerificationSummary, VrfProject } from '../types/vrf';
+import { AlertTriangle, CheckCircle2, Database, Sliders } from 'lucide-react';
+import {
+  VRF_CATALOG,
+  calculateFirstBranchPipesFromIduSum,
+  formatCapacity,
+  formatPipeLength,
+  formatRefrigerant,
+  mmToInchLabel,
+} from '../data/catalog';
+import {
+  CatalogItem,
+  PipingActuals,
+  TechnicalStandardsBundle,
+  VerificationSummary,
+  VrfProject,
+} from '../types/vrf';
 
 interface CapacityAndPipingViewProps {
   project: VrfProject;
   catalog: CatalogItem[];
+  standards?: TechnicalStandardsBundle;
   summary: VerificationSummary;
   selectedSystemId: string;
   onChangeSystemOduModel: (systemId: string, newOduModel: string) => void;
   onUpdatePipingActuals: (systemId: string, patch: Partial<PipingActuals>) => void;
+  onOpenCapacitySelection?: () => void;
+  onOpenStandardsDb?: () => void;
 }
 
 export const CapacityAndPipingView: React.FC<CapacityAndPipingViewProps> = ({
   project,
   catalog,
+  standards,
   summary,
   selectedSystemId,
   onChangeSystemOduModel,
   onUpdatePipingActuals,
+  onOpenCapacitySelection,
+  onOpenStandardsDb,
 }) => {
   const unit = project.uom.capacity;
   const oduModels = (catalog.length ? catalog : VRF_CATALOG).filter(
@@ -38,13 +57,13 @@ export const CapacityAndPipingView: React.FC<CapacityAndPipingViewProps> = ({
         <div className="px-5 py-3.5 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
           <div>
             <h2 className="text-base font-semibold text-slate-900">
-              System Capacity, Cooling/Heating &amp; Diversity Verification
+              System Capacity, Table 4 (BL) Pipe Sizing &amp; Diversity Verification
             </h2>
             <p className="text-xs text-slate-500 mt-0.5">
-              Transparent diversity calculation: Connected IDU Capacity ÷ ODU Rated Capacity (Manufacturer Approved Range: 50%–130%).
+              First Branch to IDUs (BL) pipe diameters are calculated strictly from Sum of Connected IDU Capacity (Blue Star Table 4).
             </p>
           </div>
-          <div className="flex flex-wrap items-center gap-5 text-xs tabular-nums">
+          <div className="flex flex-wrap items-center gap-3 text-xs tabular-nums">
             <span>
               Cooling IDU/ODU:{' '}
               <strong className="font-mono text-slate-900">
@@ -52,13 +71,26 @@ export const CapacityAndPipingView: React.FC<CapacityAndPipingViewProps> = ({
                 {formatCapacity(summary.totalOutdoorCapacityKw, unit)}
               </strong>
             </span>
-            <span>
-              Heating IDU/ODU:{' '}
-              <strong className="font-mono text-slate-900">
-                {formatCapacity(summary.totalIndoorHeatingKw, unit)} /{' '}
-                {formatCapacity(summary.totalOutdoorHeatingKw, unit)}
-              </strong>
-            </span>
+            {onOpenCapacitySelection && (
+              <button
+                type="button"
+                onClick={onOpenCapacitySelection}
+                className="px-3 py-1.5 bg-[#0052A5] hover:bg-[#004185] text-white font-semibold rounded inline-flex items-center gap-1.5"
+              >
+                <Sliders className="w-3.5 h-3.5" />
+                Capacity &amp; Refnet Selection
+              </button>
+            )}
+            {onOpenStandardsDb && (
+              <button
+                type="button"
+                onClick={onOpenStandardsDb}
+                className="px-3 py-1.5 border border-slate-300 hover:bg-slate-50 text-slate-800 font-medium rounded inline-flex items-center gap-1.5"
+              >
+                <Database className="w-3.5 h-3.5 text-[#0052A5]" />
+                Technical Standards DB
+              </button>
+            )}
           </div>
         </div>
 
@@ -148,7 +180,15 @@ export const CapacityAndPipingView: React.FC<CapacityAndPipingViewProps> = ({
 
       {/* Piping Limits & Refrigerant Pipe Procurement per System */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-        {visibleSystems.map((sys) => (
+        {visibleSystems.map((sys) => {
+          const sysCap = summary.systemCapacities.find((c) => c.systemId === sys.id);
+          const sysIduKw = sysCap?.totalIndoorCapacityKw ?? 0;
+          const sysBl = calculateFirstBranchPipesFromIduSum(
+            sysIduKw,
+            standards?.firstBranchIduPiping
+          );
+
+          return (
           <section
             key={sys.id}
             className="bg-white border border-slate-200 rounded-lg overflow-hidden"
@@ -166,6 +206,29 @@ export const CapacityAndPipingView: React.FC<CapacityAndPipingViewProps> = ({
             </div>
 
             <div className="p-4 space-y-4">
+              {/* Blue Star Table 4 First Branch (BL) Pipe Sizing from IDU Sum */}
+              <div className="bg-blue-50/70 border border-blue-200 rounded px-3 py-2 text-[11px] flex flex-wrap items-center justify-between gap-2 tabular-nums">
+                <div>
+                  <span className="font-semibold text-[#0B2C52]">
+                    Table 4 BL (1st Branch to IDUs):
+                  </span>{' '}
+                  <span className="text-slate-600">
+                    Sum of IDUs ={' '}
+                    <strong className="font-mono text-slate-900">
+                      {sysIduKw.toFixed(1)} kW ({(sysIduKw / 3.517).toFixed(2)} TR)
+                    </strong>
+                  </span>
+                </div>
+                <div className="flex items-center gap-3 font-mono text-[#0B2C52]">
+                  <span>
+                    Suction: <strong>{sysBl.suctionMm} mm</strong> ({sysBl.suctionIn})
+                  </span>
+                  <span>
+                    Liquid: <strong>{sysBl.liquidMm} mm</strong> ({sysBl.liquidIn})
+                  </span>
+                </div>
+              </div>
+
               <table className="w-full text-left border-collapse text-[11px] tabular-nums">
                 <thead>
                   <tr className="border-b border-slate-200 text-slate-500">
@@ -272,7 +335,7 @@ export const CapacityAndPipingView: React.FC<CapacityAndPipingViewProps> = ({
                 <table className="w-full text-left border-collapse text-[11px] tabular-nums">
                   <thead>
                     <tr className="border-b border-slate-200 text-slate-500">
-                      <th className="py-1">Dia (mm)</th>
+                      <th className="py-1">Dia (mm / in)</th>
                       <th className="py-1 text-right">Liquid</th>
                       <th className="py-1 text-right">Gas</th>
                       <th className="py-1 text-right">Total (+{wastagePct}%)</th>
@@ -284,7 +347,10 @@ export const CapacityAndPipingView: React.FC<CapacityAndPipingViewProps> = ({
                       .map((p) => (
                         <tr key={p.diameterMm}>
                           <td className="py-1 font-mono font-semibold text-slate-900">
-                            {p.diameterMm} mm
+                            {p.diameterMm} mm{' '}
+                            <span className="text-slate-500 font-normal">
+                              ({mmToInchLabel(p.diameterMm)})
+                            </span>
                           </td>
                           <td className="py-1 text-right font-mono text-slate-600">
                             {formatPipeLength(p.liquidLengthM, project.uom.pipeLength)}
@@ -305,7 +371,8 @@ export const CapacityAndPipingView: React.FC<CapacityAndPipingViewProps> = ({
               </div>
             </div>
           </section>
-        ))}
+          );
+        })}
       </div>
     </div>
   );
