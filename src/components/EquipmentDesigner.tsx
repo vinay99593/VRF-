@@ -48,6 +48,7 @@ import {
   EquipmentItem,
   PipeType,
   RefrigerantPipe,
+  TechnicalStandardsBundle,
   VerificationSummary,
   VrfProject,
 } from '../types/vrf';
@@ -57,6 +58,7 @@ import { CAD_TOOLBAR_ITEMS, ProductThumb } from './CadSymbols';
 interface EquipmentDesignerProps {
   project: VrfProject;
   catalog: CatalogItem[];
+  standards?: TechnicalStandardsBundle;
   summary: VerificationSummary;
   selectedSystemId: string;
   initialSubView?: 'sld' | 'floor';
@@ -140,6 +142,7 @@ type ToolMode =
 export const EquipmentDesigner: React.FC<EquipmentDesignerProps> = ({
   project,
   catalog,
+  standards,
   summary,
   selectedSystemId,
   initialSubView = 'sld',
@@ -2702,7 +2705,7 @@ export const EquipmentDesigner: React.FC<EquipmentDesignerProps> = ({
                 </div>
                 <div className="font-mono tabular-nums space-y-0.5 text-[10.5px]">
                   <div className="flex justify-between gap-3">
-                    <span className="text-sky-200">ODU Selected:</span>
+                    <span className="text-sky-200">ODU Selected ({activeSysSummary.outdoorCount}/4):</span>
                     <span>
                       {activeSysSummary.totalOutdoorHp} HP ({(activeSysSummary.totalOutdoorCapacityKw / 3.517).toFixed(1)} TR)
                     </span>
@@ -2719,6 +2722,22 @@ export const EquipmentDesigner: React.FC<EquipmentDesignerProps> = ({
                       {activeSysSummary.connectedRatioPct.toFixed(1)}% · {activeSystem.pipingActuals.totalPipingM.toFixed(1)}m
                     </span>
                   </div>
+                  {summary.issues.some(
+                    (i) =>
+                      i.systemId === activeSystem.id &&
+                      (i.id.startsWith('issue-max-odu') || i.id.startsWith('issue-pipe-range'))
+                  ) && (
+                    <div className="mt-1.5 pt-1 border-t border-white/25 text-amber-300 font-sans text-[10px] leading-tight">
+                      {summary.issues
+                        .filter(
+                          (i) =>
+                            i.systemId === activeSystem.id &&
+                            (i.id.startsWith('issue-max-odu') || i.id.startsWith('issue-pipe-range'))
+                        )
+                        .map((i) => i.title)
+                        .join(' · ')}
+                    </div>
+                  )}
                 </div>
               </div>
             )}
@@ -3073,6 +3092,73 @@ export const EquipmentDesigner: React.FC<EquipmentDesignerProps> = ({
                 </div>
               </div>
 
+              {selectedItem.category === 'OUTDOOR_UNIT' && (
+                <div className="p-2 bg-blue-50 border border-blue-200 rounded-[2px] space-y-1.5">
+                  <div className="flex items-center justify-between text-[11px]">
+                    <span className="font-semibold text-[#001B6B]">
+                      ODU HP ({project.details.dischargeType})
+                    </span>
+                    <span className="font-mono text-slate-600">
+                      {activeSysSummary ? `${activeSysSummary.outdoorCount}/4 ODUs` : ''}
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-2 gap-2">
+                    <div>
+                      <label className="block text-[10px] text-slate-600 mb-0.5">HP Rating</label>
+                      <input
+                        type="number"
+                        min="2"
+                        step="1"
+                        value={selectedItem.hp ?? 0}
+                        onChange={(e) => {
+                          const nextHp = Math.max(0, Number(e.target.value) || 0);
+                          const exactMatch = oduCatalogModels.find((m) => m.hp === nextHp);
+                          if (exactMatch) {
+                            onUpdateEquipment(selectedItem.recordId, {
+                              modelNumber: exactMatch.modelNumber,
+                              type: exactMatch.type,
+                              manufacturer: exactMatch.manufacturer,
+                              capacityKw: exactMatch.capacityKw,
+                              heatingCapacityKw: exactMatch.heatingCapacityKw,
+                              hp: exactMatch.hp,
+                            });
+                          } else {
+                            onUpdateEquipment(selectedItem.recordId, { hp: nextHp });
+                          }
+                        }}
+                        className="w-full border border-[#94A3B8] bg-white rounded-[2px] px-2 py-1 font-mono"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[10px] text-slate-600 mb-0.5">Quick Pick HP</label>
+                      <select
+                        value={selectedItem.modelNumber}
+                        onChange={(e) => {
+                          const m = oduCatalogModels.find((c) => c.modelNumber === e.target.value);
+                          if (m) {
+                            onUpdateEquipment(selectedItem.recordId, {
+                              modelNumber: m.modelNumber,
+                              type: m.type,
+                              manufacturer: m.manufacturer,
+                              capacityKw: m.capacityKw,
+                              heatingCapacityKw: m.heatingCapacityKw,
+                              hp: m.hp,
+                            });
+                          }
+                        }}
+                        className="w-full border border-[#94A3B8] bg-white rounded-[2px] px-1.5 py-1 font-mono text-[11px]"
+                      >
+                        {oduCatalogModels.map((m) => (
+                          <option key={m.modelNumber} value={m.modelNumber}>
+                            {m.hp ? `${m.hp} HP` : m.modelNumber} ({(m.capacityKw / 3.517).toFixed(1)} TR)
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  </div>
+                </div>
+              )}
+
               <div>
                 <label className="block text-[11px] text-slate-500 mb-1">
                   Catalog Model Number
@@ -3095,7 +3181,12 @@ export const EquipmentDesigner: React.FC<EquipmentDesignerProps> = ({
                   className="w-full border border-slate-200 rounded px-2 py-1 bg-white font-mono"
                 >
                   {effectiveCatalog
-                    .filter((c) => c.category === selectedItem.category)
+                    .filter((c) =>
+                      selectedItem.category === 'OUTDOOR_UNIT'
+                        ? c.category === 'OUTDOOR_UNIT' &&
+                          isCatalogItemCompatibleWithDischarge(c, project.details.dischargeType)
+                        : c.category === selectedItem.category
+                    )
                     .map((m) => (
                       <option key={m.modelNumber} value={m.modelNumber}>
                         {m.modelNumber} ({m.type})
@@ -3118,40 +3209,52 @@ export const EquipmentDesigner: React.FC<EquipmentDesignerProps> = ({
               )}
 
               {selectedItem.category === 'REFRIGERANT_ACCESSORY' &&
-                !selectedItem.modelNumber.includes('-O') && (
-                  <div className="p-2.5 bg-blue-50 border border-blue-200 rounded space-y-1">
-                    <div className="font-semibold text-blue-900">
-                      Refnet Downstream Sizing Check
-                    </div>
-                    <div className="text-blue-800 tabular-nums">
-                      Downstream Load:{' '}
-                      <strong>
-                        {formatCapacity(selectedRefnetDownstreamKw, project.uom.capacity)}
-                      </strong>
-                    </div>
-                    <div className="text-blue-800">
-                      Recommended:{' '}
-                      <strong className="font-mono">
-                        {recommendRefnetModel(selectedRefnetDownstreamKw)}
-                      </strong>
-                    </div>
-                    {selectedRefnetDownstreamKw > 0 &&
-                      recommendRefnetModel(selectedRefnetDownstreamKw) !==
-                        selectedItem.modelNumber && (
-                        <button
-                          type="button"
-                          onClick={() =>
-                            onUpdateEquipment(selectedItem.recordId, {
-                              modelNumber: recommendRefnetModel(selectedRefnetDownstreamKw),
-                            })
-                          }
-                          className="mt-1 px-2 py-1 bg-[#0052A5] text-white rounded text-[11px] font-medium"
-                        >
-                          Apply Recommended Refnet
-                        </button>
+                !selectedItem.modelNumber.toLowerCase().includes('-o') && (() => {
+                  const recRef = recommendRefnetModel(
+                    selectedRefnetDownstreamKw,
+                    false,
+                    standards?.refnetStandards
+                  );
+                  return (
+                    <div className="p-2.5 bg-blue-50 border border-blue-200 rounded space-y-1">
+                      <div className="font-semibold text-blue-900">
+                        Refnet Downstream Sizing Check
+                      </div>
+                      <div className="text-blue-800 tabular-nums">
+                        Downstream Load:{' '}
+                        <strong>
+                          {formatCapacity(selectedRefnetDownstreamKw, project.uom.capacity)}
+                        </strong>
+                      </div>
+                      <div className="text-blue-800">
+                        Recommended:{' '}
+                        <strong className="font-mono">
+                          {recRef || 'Out of Verified Table Range'}
+                        </strong>
+                      </div>
+                      {!recRef && selectedRefnetDownstreamKw > 0 && (
+                        <div className="text-[10.5px] text-amber-800 bg-amber-50 border border-amber-300 px-2 py-1 rounded">
+                          Load exceeds verified IDU-side Refnet standards table. Split branch.
+                        </div>
                       )}
-                  </div>
-                )}
+                      {selectedRefnetDownstreamKw > 0 &&
+                        recRef &&
+                        recRef !== selectedItem.modelNumber && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              onUpdateEquipment(selectedItem.recordId, {
+                                modelNumber: recRef,
+                              })
+                            }
+                            className="mt-1 px-2 py-1 bg-[#0052A5] text-white rounded text-[11px] font-medium"
+                          >
+                            Apply Recommended Refnet
+                          </button>
+                        )}
+                    </div>
+                  );
+                })()}
 
               <div className="grid grid-cols-2 gap-2">
                 <div>

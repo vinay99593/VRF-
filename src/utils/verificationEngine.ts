@@ -1,8 +1,10 @@
 import {
   CATEGORY_LABELS,
+  MAX_ODUS_PER_SYSTEM,
   VRF_CATALOG,
   calculatePipeDiametersForCapacity,
   findCatalogModel,
+  findCompatibleOduForDeficit,
   recommendRefnetModel,
 } from '../data/catalog';
 import {
@@ -15,8 +17,10 @@ import {
   EquipmentScheduleRow,
   FirstBranchIduPipeStandard,
   PipeDiameterSummary,
+  RefnetStandardItem,
   ScheduleStatus,
   SystemCapacitySummary,
+  TechnicalStandardsBundle,
   VerificationSummary,
   VrfProject,
 } from '../types/vrf';
@@ -76,29 +80,83 @@ export function recalculateProjectEngineering(
   project: VrfProject,
   targetSystemId: string | 'ALL' = 'ALL',
   catalog: CatalogItem[] = VRF_CATALOG,
-  firstBranchStandards?: FirstBranchIduPipeStandard[]
+  firstBranchStandards?: FirstBranchIduPipeStandard[],
+  refnetStandards?: RefnetStandardItem[]
 ): VrfProject {
+  // Auto-update Refnet model selections from actual downstream sum of connected IDU capacity (or ODU total for -O headers)
+  const nextEquipment = project.equipment.map((eq) => {
+    if (targetSystemId !== 'ALL' && eq.systemId !== targetSystemId) return eq;
+    if (eq.category !== 'REFRIGERANT_ACCESSORY') return eq;
+    const isOduHeader =
+      eq.modelNumber.endsWith('-O') || eq.modelNumber.toLowerCase().includes('-o');
+    if (isOduHeader) {
+      const sysOdus = project.equipment.filter(
+        (e) => e.systemId === eq.systemId && e.category === 'OUTDOOR_UNIT'
+      );
+      const totalOduKw = sysOdus.reduce((s, o) => s + (o.capacityKw || 0), 0);
+      const rec = recommendRefnetModel(totalOduKw, true, refnetStandards);
+      if (rec && rec !== eq.modelNumber) {
+        return { ...eq, modelNumber: rec };
+      }
+      return eq;
+    }
+    const downstreamKw = computeDownstreamCapacityKw(
+      eq.equipmentId,
+      eq.systemId,
+      project.equipment,
+      project.pipes
+    );
+    if (downstreamKw > 0) {
+      const rec = recommendRefnetModel(downstreamKw, false, refnetStandards);
+      if (rec && rec !== eq.modelNumber) {
+        return { ...eq, modelNumber: rec };
+      }
+    }
+    return eq;
+  });
+
   const nextPipes = project.pipes.map((pipe) => {
     if (targetSystemId !== 'ALL' && pipe.systemId !== targetSystemId) {
       return pipe;
     }
+    if (pipe.pipeType === 'Oil Equalising') {
+      return {
+        ...pipe,
+        diameterMm: 6.4,
+        gasDiameterMm: 6.4,
+        calculatedLiquidMm: 6.4,
+        calculatedGasMm: 6.4,
+      };
+    }
     const downstreamKw = computeDownstreamCapacityKw(
       pipe.toEquipmentId,
       pipe.systemId,
-      project.equipment,
+      nextEquipment,
       project.pipes
     );
-    const fallbackKw =
-      downstreamKw > 0
-        ? downstreamKw
-        : project.equipment.find(
-            (e) => e.systemId === pipe.systemId && e.equipmentId === pipe.toEquipmentId
-          )?.capacityKw || 14.0;
+    const targetNodeKw = nextEquipment.find(
+      (e) => e.systemId === pipe.systemId && e.equipmentId === pipe.toEquipmentId
+    )?.capacityKw;
+    const effectiveKw = downstreamKw > 0 ? downstreamKw : targetNodeKw && targetNodeKw > 0 ? targetNodeKw : 0;
+
+    // Do NOT fabricate a 14.0 kW load when downstream capacity is 0
+    if (effectiveKw <= 0) {
+      return pipe;
+    }
+
     const calc = calculatePipeDiametersForCapacity(
-      fallbackKw,
+      effectiveKw,
       pipe.pipeType,
       firstBranchStandards
     );
+    // Keep existing manual pipe diameters if capacity exceeds verified table range so we never invent specs
+    if (calc.missingRangeWarning || (calc.liquidMm <= 0 && calc.gasMm <= 0)) {
+      return {
+        ...pipe,
+        calculatedLiquidMm: undefined,
+        calculatedGasMm: undefined,
+      };
+    }
     return {
       ...pipe,
       diameterMm: calc.liquidMm,
@@ -213,9 +271,181 @@ export function recalculateProjectEngineering(
 
   return {
     ...project,
+    equipment: nextEquipment,
     pipes: nextPipes,
     systems: nextSystems,
     lastSavedAt: new Date().toISOString(),
+  };
+}
+
+export interface AutoBalanceOduResult {
+  project: VrfProject;
+  addedOdus: EquipmentItem[];
+  maxOduExceededWarning: string | null;
+}
+
+/**
+ * Automatically adds compatible ODUs (matching the system's dischargeType) when total IDU capacity
+ * exceeds total ODU capacity in a VRF system. Strictly capped at MAX_ODUS_PER_SYSTEM (4 ODUs).
+ * Places newly added ODUs in a clear non-overlapping open area without moving existing objects.
+ */
+export function autoBalanceSystemOdus(
+  project: VrfProject,
+  systemId: string,
+  catalog: CatalogItem[] = VRF_CATALOG,
+  standards?: Partial<TechnicalStandardsBundle>
+): AutoBalanceOduResult {
+  const sys = project.systems.find((s) => s.id === systemId);
+  if (!sys) return { project, addedOdus: [], maxOduExceededWarning: null };
+
+  const sysOdus = project.equipment.filter(
+    (e) => e.systemId === systemId && e.category === 'OUTDOOR_UNIT'
+  );
+  const sysIdus = project.equipment.filter(
+    (e) => e.systemId === systemId && e.category === 'INDOOR_UNIT'
+  );
+
+  // Only auto-add when at least one ODU is already selected on this system and IDUs exceed it
+  if (sysOdus.length === 0 || sysIdus.length === 0) {
+    return { project, addedOdus: [], maxOduExceededWarning: null };
+  }
+
+  const totalIduKw = sysIdus.reduce((s, i) => s + (i.capacityKw || 0), 0);
+  let totalOduKw = sysOdus.reduce((s, o) => s + (o.capacityKw || 0), 0);
+  if (totalIduKw <= totalOduKw) {
+    return { project, addedOdus: [], maxOduExceededWarning: null };
+  }
+
+  const workingEquipment = [...project.equipment];
+  const workingPipes = [...project.pipes];
+  const workingReqs = [...project.requirements];
+  const addedOdus: EquipmentItem[] = [];
+  let maxOduExceededWarning: string | null = null;
+
+  const anchor = sysOdus[0];
+  const findOpenSpot = (): { x: number; y: number } => {
+    const startX = anchor.sldX;
+    const startY = anchor.sldY;
+    for (let row = 0; row < 5; row++) {
+      for (let col = 1; col <= 6; col++) {
+        const cx = startX + col * 130;
+        const cy = startY + row * 110;
+        const overlaps = workingEquipment.some(
+          (e) =>
+            e.systemId === systemId &&
+            Math.abs(e.sldX - cx) < 95 &&
+            Math.abs(e.sldY - cy) < 85
+        );
+        if (!overlaps) return { x: cx, y: cy };
+      }
+    }
+    return { x: startX + 130 * (sysOdus.length + addedOdus.length), y: startY };
+  };
+
+  const makeUniqueOduId = (): string => {
+    const used = new Set(workingEquipment.map((e) => e.equipmentId.trim().toUpperCase()));
+    let n = 101;
+    while (used.has(`ODU-${n}`)) n += 1;
+    return `ODU-${n}`;
+  };
+
+  while (totalIduKw > totalOduKw) {
+    const currentOduCount = sysOdus.length + addedOdus.length;
+    if (currentOduCount >= MAX_ODUS_PER_SYSTEM) {
+      maxOduExceededWarning = `Capacity warning: Required IDU load (${(totalIduKw / 3.517).toFixed(2)} TR / ${totalIduKw.toFixed(1)} kW) exceeds maximum 4 ODUs capacity (${(totalOduKw / 3.517).toFixed(2)} TR / ${totalOduKw.toFixed(1)} kW) in System ${sys.systemNumber}. A 5th ODU was NOT added — split indoor units into a new VRF system.`;
+      break;
+    }
+
+    const deficitKw = totalIduKw - totalOduKw;
+    const chosenCat = findCompatibleOduForDeficit(deficitKw, sys.dischargeType, catalog);
+    if (!chosenCat) {
+      maxOduExceededWarning = `No compatible ${sys.dischargeType} ODU found in catalog to cover ${deficitKw.toFixed(1)} kW deficit.`;
+      break;
+    }
+
+    const spot = findOpenSpot();
+    const newOduId = makeUniqueOduId();
+    const newOdu: EquipmentItem = {
+      recordId: `rec-auto-odu-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      equipmentId: newOduId,
+      category: 'OUTDOOR_UNIT',
+      type: chosenCat.type,
+      modelNumber: chosenCat.modelNumber,
+      manufacturer: chosenCat.manufacturer,
+      capacityKw: chosenCat.capacityKw,
+      heatingCapacityKw: chosenCat.heatingCapacityKw,
+      hp: chosenCat.hp,
+      quantity: 1,
+      floor: anchor.floor || 'Terrace / Roof',
+      room: anchor.room || 'ODU Deck',
+      systemId,
+      inDesign: true,
+      inSld: true,
+      inFloorLayout: false,
+      connected: true,
+      sldX: spot.x,
+      sldY: spot.y,
+      floorX: anchor.floorX + 90 * (addedOdus.length + 1),
+      floorY: anchor.floorY,
+      pipeLengthM: 1.5,
+      elevationM: 0,
+      notes: `Auto-added ${sys.dischargeType} ODU (${chosenCat.hp ?? '?'} HP) — system capacity matched.`,
+    };
+
+    workingEquipment.push(newOdu);
+    addedOdus.push(newOdu);
+    workingReqs.push({
+      id: `req-auto-${newOdu.recordId}`,
+      category: 'OUTDOOR_UNIT',
+      type: chosenCat.type,
+      preferredModel: chosenCat.modelNumber,
+      requiredCapacityKw: chosenCat.capacityKw,
+      floor: newOdu.floor,
+      room: newOdu.room,
+      systemId,
+      requiredQty: 1,
+    });
+    workingPipes.push({
+      pipeId: `P-OE-${Date.now()}-${addedOdus.length}`,
+      systemId,
+      pipeType: 'Oil Equalising',
+      fromEquipmentId: anchor.equipmentId,
+      toEquipmentId: newOdu.equipmentId,
+      diameterMm: 6.4,
+      gasDiameterMm: 6.4,
+      calculatedLiquidMm: 6.4,
+      calculatedGasMm: 6.4,
+      lengthM: 1.5,
+      lengthSource: 'manual',
+      elevationM: 0,
+      insulationSpec: '13mm Nitrile Rubber',
+      waypoints: [],
+    });
+
+    totalOduKw += chosenCat.capacityKw;
+  }
+
+  if (addedOdus.length === 0) {
+    return { project, addedOdus: [], maxOduExceededWarning };
+  }
+
+  const nextProject = recalculateProjectEngineering(
+    {
+      ...project,
+      equipment: workingEquipment,
+      pipes: workingPipes,
+      requirements: workingReqs,
+    },
+    systemId,
+    catalog,
+    standards?.firstBranchIduPiping,
+    standards?.refnetStandards
+  );
+
+  return {
+    project: nextProject,
+    addedOdus,
+    maxOduExceededWarning,
   };
 }
 
@@ -224,7 +454,8 @@ export function recalculateProjectEngineering(
  */
 export function runProjectVerification(
   project: VrfProject,
-  catalog: CatalogItem[] = VRF_CATALOG
+  catalog: CatalogItem[] = VRF_CATALOG,
+  standards?: Partial<TechnicalStandardsBundle>
 ): VerificationSummary {
   const { equipment, requirements, systems, pipes } = project;
 
@@ -834,9 +1065,109 @@ export function runProjectVerification(
     }
   }
 
-  // Refnet sizing check
+  // Max 4 ODUs per VRF system enforcement & capacity warning
+  for (const sys of systems) {
+    const sysOdus = outdoorUnits.filter((o) => o.systemId === sys.id);
+    const sysIdus = indoorUnits.filter((i) => i.systemId === sys.id);
+    const totalOduKw = sysOdus.reduce((s, o) => s + (o.capacityKw || 0), 0);
+    const totalIduKw = sysIdus.reduce((s, i) => s + (i.capacityKw || 0), 0);
+    if (sysOdus.length > MAX_ODUS_PER_SYSTEM) {
+      issues.push({
+        id: `issue-max-odu-${sys.id}`,
+        severity: 'CRITICAL',
+        issueType: 'CAPACITY_MISMATCH',
+        title: `ODU Count Limit Exceeded: System ${sys.systemNumber}`,
+        systemId: sys.id,
+        systemLabel: `System ${sys.systemNumber}`,
+        problemDescription: `System has ${sysOdus.length} ODUs — maximum allowed is ${MAX_ODUS_PER_SYSTEM} ODUs per VRF system.`,
+        correctionAction: `Remove excess ODU(s) or split indoor units into a new VRF system.`,
+        targetView: 'sld',
+      });
+    } else if (sysOdus.length === MAX_ODUS_PER_SYSTEM && totalIduKw > totalOduKw) {
+      issues.push({
+        id: `issue-max-odu-cap-${sys.id}`,
+        severity: 'CRITICAL',
+        issueType: 'CAPACITY_MISMATCH',
+        title: `4 ODUs Insufficient: System ${sys.systemNumber}`,
+        systemId: sys.id,
+        systemLabel: `System ${sys.systemNumber}`,
+        problemDescription: `Connected IDU load (${(totalIduKw / 3.517).toFixed(2)} TR) exceeds maximum 4 ODUs capacity (${(totalOduKw / 3.517).toFixed(2)} TR). Cannot add a 5th ODU.`,
+        correctionAction: `Split remaining indoor units into a separate VRF system.`,
+        targetView: 'capacity',
+      });
+    }
+  }
+
+  // Table 4 First Branch missing-range warning
+  for (const sys of systems) {
+    const totalIduKw = indoorUnits
+      .filter((i) => i.systemId === sys.id)
+      .reduce((s, i) => s + (i.capacityKw || 0), 0);
+    if (totalIduKw > 0) {
+      const pipeCheck = calculatePipeDiametersForCapacity(
+        totalIduKw,
+        'Liquid',
+        standards?.firstBranchIduPiping
+      );
+      if (pipeCheck.missingRangeWarning) {
+        issues.push({
+          id: `issue-pipe-range-${sys.id}`,
+          severity: 'WARNING',
+          issueType: 'CAPACITY_MISMATCH',
+          title: `Pipe Sizing Table Range Warning: System ${sys.systemNumber}`,
+          systemId: sys.id,
+          systemLabel: `System ${sys.systemNumber}`,
+          problemDescription: pipeCheck.missingRangeWarning,
+          correctionAction: `Verify Blue Star Table 4 limits or split into another VRF system.`,
+          targetView: 'capacity',
+        });
+      }
+    }
+  }
+
+  // Refnet sizing check (strictly separated IDU-side vs ODU-side from standards.refnetStandards)
   for (const ref of branchJoints) {
-    if (ref.modelNumber.includes('-O')) continue;
+    const isOduHeader = ref.modelNumber.toLowerCase().includes('-o');
+    const sysNum = systemMap.get(ref.systemId)?.systemNumber ?? '?';
+    if (isOduHeader) {
+      const sysOduKw = outdoorUnits
+        .filter((o) => o.systemId === ref.systemId)
+        .reduce((s, o) => s + (o.capacityKw || 0), 0);
+      if (sysOduKw > 0) {
+        const recOdu = recommendRefnetModel(sysOduKw, true, standards?.refnetStandards);
+        if (!recOdu) {
+          issues.push({
+            id: `issue-ref-odu-missing-${ref.recordId}`,
+            severity: 'WARNING',
+            issueType: 'CAPACITY_MISMATCH',
+            title: `ODU Refnet Range Missing: ${ref.equipmentId}`,
+            systemId: ref.systemId,
+            systemLabel: `System ${sysNum}`,
+            equipmentId: ref.equipmentId,
+            recordId: ref.recordId,
+            problemDescription: `Total ODU capacity ${sysOduKw.toFixed(1)} kW is outside verified ODU-side Refnet standards.`,
+            correctionAction: `Verify ODU-side interconnecting Refnet standards or split system.`,
+            targetView: 'capacity',
+          });
+        } else if (recOdu !== ref.modelNumber) {
+          issues.push({
+            id: `issue-ref-odu-${ref.recordId}`,
+            severity: 'WARNING',
+            issueType: 'CAPACITY_MISMATCH',
+            title: `ODU Refnet Mismatch: ${ref.equipmentId} (${ref.modelNumber})`,
+            systemId: ref.systemId,
+            systemLabel: `System ${sysNum}`,
+            equipmentId: ref.equipmentId,
+            recordId: ref.recordId,
+            problemDescription: `ODU header load ${sysOduKw.toFixed(1)} kW requires ${recOdu}.`,
+            correctionAction: `Update ${ref.equipmentId} to ${recOdu}.`,
+            targetView: 'sld',
+          });
+        }
+      }
+      continue;
+    }
+
     const downstreamKw = computeDownstreamCapacityKw(
       ref.equipmentId,
       ref.systemId,
@@ -844,26 +1175,45 @@ export function runProjectVerification(
       pipes
     );
     if (downstreamKw > 0) {
-      const recommended = recommendRefnetModel(downstreamKw, false);
-      const catRef = findCatalogModel(ref.modelNumber, catalog);
-      if (
-        catRef?.supportedCapacityMaxKw &&
-        downstreamKw > catRef.supportedCapacityMaxKw
-      ) {
-        const sysNum = systemMap.get(ref.systemId)?.systemNumber ?? '?';
+      const recommended = recommendRefnetModel(
+        downstreamKw,
+        false,
+        standards?.refnetStandards
+      );
+      if (!recommended) {
         issues.push({
-          id: `issue-ref-${ref.recordId}`,
-          severity: 'CRITICAL',
+          id: `issue-ref-range-${ref.recordId}`,
+          severity: 'WARNING',
           issueType: 'CAPACITY_MISMATCH',
-          title: `Undersized Refnet: ${ref.equipmentId} (${ref.modelNumber})`,
+          title: `Refnet Range Missing: ${ref.equipmentId} (${ref.modelNumber})`,
           systemId: ref.systemId,
           systemLabel: `System ${sysNum}`,
           equipmentId: ref.equipmentId,
           recordId: ref.recordId,
-          problemDescription: `Downstream load ${downstreamKw.toFixed(1)} kW exceeds ${ref.modelNumber} limit (${catRef.supportedCapacityMaxKw} kW).`,
-          correctionAction: `Upgrade ${ref.equipmentId} to ${recommended}.`,
+          problemDescription: `Downstream load ${downstreamKw.toFixed(1)} kW exceeds verified IDU-side Refnet standards.`,
+          correctionAction: `Check Blue Star Refnet standards or split branch.`,
           targetView: 'sld',
         });
+      } else {
+        const catRef = findCatalogModel(ref.modelNumber, catalog);
+        if (
+          catRef?.supportedCapacityMaxKw &&
+          downstreamKw > catRef.supportedCapacityMaxKw
+        ) {
+          issues.push({
+            id: `issue-ref-${ref.recordId}`,
+            severity: 'CRITICAL',
+            issueType: 'CAPACITY_MISMATCH',
+            title: `Undersized Refnet: ${ref.equipmentId} (${ref.modelNumber})`,
+            systemId: ref.systemId,
+            systemLabel: `System ${sysNum}`,
+            equipmentId: ref.equipmentId,
+            recordId: ref.recordId,
+            problemDescription: `Downstream load ${downstreamKw.toFixed(1)} kW exceeds ${ref.modelNumber} limit (${catRef.supportedCapacityMaxKw} kW).`,
+            correctionAction: `Upgrade ${ref.equipmentId} to ${recommended}.`,
+            targetView: 'sld',
+          });
+        }
       }
     }
   }

@@ -39,6 +39,7 @@ import {
   UserManualModal,
 } from './components/Modals';
 import {
+  CloseDrawingConfirmModal,
   NewProjectOduSelectionModal,
   OpenExistingProjectBrowserModal,
   StartupScreen,
@@ -71,6 +72,7 @@ import {
   VrfProject,
 } from './types/vrf';
 import {
+  autoBalanceSystemOdus,
   recalculateProjectEngineering,
   runProjectVerification,
 } from './utils/verificationEngine';
@@ -145,6 +147,7 @@ function toLocalProjectMeta(proj: VrfProject): SavedProjectMeta {
     updatedAt: proj.lastSavedAt || new Date().toISOString(),
     lastOpenedAt: proj.lastOpenedAt || proj.lastSavedAt || new Date().toISOString(),
     systemCount: proj.systems?.length ?? 0,
+    oduCount: proj.equipment?.filter((e) => e.category === 'OUTDOOR_UNIT').length ?? 0,
     equipmentCount: proj.equipment?.length ?? 0,
     pipeCount: proj.pipes?.length ?? 0,
     status,
@@ -240,6 +243,10 @@ export default function App() {
     'Top Discharge' | 'Side Discharge' | null
   >(null);
   const [showNewDetailsModal, setShowNewDetailsModal] = useState(false);
+  const [pendingNewProjectDetails, setPendingNewProjectDetails] =
+    useState<ProjectDetails | null>(null);
+  const [isDirty, setIsDirty] = useState(false);
+  const [showCloseConfirmModal, setShowCloseConfirmModal] = useState(false);
   const [editingSavedProject, setEditingSavedProject] = useState<VrfProject | null>(null);
   const [showDischargeModal, setShowDischargeModal] = useState(false);
   const [showCapacitySelectionModal, setShowCapacitySelectionModal] = useState(false);
@@ -263,8 +270,11 @@ export default function App() {
     }, 3200);
   }, []);
 
-  // Derived real-time verification & counts
-  const summary = useMemo(() => runProjectVerification(project), [project]);
+  // Derived real-time verification & counts using verified DB technical standards
+  const summary = useMemo(
+    () => runProjectVerification(project, catalog, standards),
+    [project, catalog, standards]
+  );
 
   // Combined saved project browser list (Cloud SQL takes precedence when signed in + Local multi-project store)
   const mergedSavedProjects = useMemo<SavedProjectMeta[]>(() => {
@@ -384,12 +394,13 @@ export default function App() {
     return () => document.removeEventListener('mousedown', handleOutside);
   }, []);
 
-  // Project mutation with Undo/Redo snapshot
+  // Project mutation with Undo/Redo snapshot & dirty tracking
   const updateProject = useCallback(
     (updater: (prev: VrfProject) => VrfProject, recordHistory = true) => {
       setProject((prev) => {
         const nextCore = updater(prev);
         if (nextCore === prev) return prev;
+        setIsDirty(true);
         if (recordHistory) {
           setPastHistory((h) => [...h.slice(-24), prev]);
           setFutureHistory([]);
@@ -439,6 +450,7 @@ export default function App() {
         // Ignore
       }
       if (!auth.currentUser) {
+        setIsDirty(false);
         if (!silent) {
           notify(`Saved "${enriched.details.projectName}" to local project repository.`);
         }
@@ -449,7 +461,7 @@ export default function App() {
           method: 'POST',
           body: JSON.stringify({
             project: enriched,
-            summary: runProjectVerification(enriched),
+            summary: runProjectVerification(enriched, catalog, standards),
           }),
         });
         if (!res.ok) {
@@ -457,40 +469,54 @@ export default function App() {
           if (!silent) notify(err.error || 'Saved locally (Cloud sync error).');
           return;
         }
+        setIsDirty(false);
         await refreshCloudProjects();
         if (!silent) notify(`Saved "${enriched.details.projectName}" to Cloud workspace.`);
       } catch {
         if (!silent) notify('Saved locally (network error during Cloud sync).');
       }
     },
-    [notify, project, refreshCloudProjects, upsertLocalRepoProject]
+    [catalog, notify, project, refreshCloudProjects, standards, upsertLocalRepoProject]
   );
 
-  // Debounced auto-save whenever actively working in the workspace
-  useEffect(() => {
-    if (viewScreen !== 'workspace') return;
-    const timer = window.setTimeout(() => {
-      void saveProjectToCloud(project, true);
-    }, 2200);
-    return () => window.clearTimeout(timer);
-  }, [project, viewScreen, saveProjectToCloud]);
-
-  // Global Save / Open shortcuts
+  // Global Keyboard Shortcuts: Ctrl+P (New Project), Ctrl+O (Open), Ctrl+L (Close Drawing), Ctrl+S (Save)
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
+      if (!(e.ctrlKey || e.metaKey)) return;
+      const key = e.key.toLowerCase();
+      if (key === 'p') {
+        e.preventDefault();
+        setOpenMenu(null);
+        setPendingNewProjectDetails(null);
+        setNewProjectDischarge(null);
+        setShowNewOduModal(false);
+        setShowNewDetailsModal(true);
+      } else if (key === 'o') {
+        e.preventDefault();
+        setOpenMenu(null);
+        setShowOpenProjectsModal(true);
+      } else if (key === 'l') {
+        e.preventDefault();
+        if (viewScreen === 'workspace') {
+          setOpenMenu(null);
+          if (isDirty) {
+            setShowCloseConfirmModal(true);
+          } else {
+            setHighlightedRecordId(null);
+            setViewScreen('startup');
+            notify('Closed current drawing. Returned to starting page.');
+          }
+        }
+      } else if (key === 's') {
         e.preventDefault();
         if (viewScreen === 'workspace') {
           void saveProjectToCloud(project, false);
         }
-      } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'o') {
-        e.preventDefault();
-        setShowOpenProjectsModal(true);
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [project, saveProjectToCloud, viewScreen]);
+  }, [isDirty, notify, project, saveProjectToCloud, viewScreen]);
 
   const handleRecordExport = useCallback(
     async (fileName: string, fileType: string, byteSize: number) => {
@@ -648,12 +674,28 @@ export default function App() {
         pipes: nextPipes,
         requirements: nextReqs,
       };
-      return recalculateProjectEngineering(
+      const recalced = recalculateProjectEngineering(
         nextProj,
         systemId,
         catalog,
-        standards.firstBranchIduPiping
+        standards.firstBranchIduPiping,
+        standards.refnetStandards
       );
+      if (cat.category === 'INDOOR_UNIT') {
+        const balanced = autoBalanceSystemOdus(recalced, systemId, catalog, standards);
+        if (balanced.addedOdus.length > 0) {
+          window.setTimeout(() => {
+            notify(
+              `Auto-added ${balanced.addedOdus.length} compatible ${balanced.project.details.dischargeType} ODU(s): ${balanced.addedOdus.map((o) => o.modelNumber).join(', ')}.`
+            );
+          }, 0);
+        }
+        if (balanced.maxOduExceededWarning) {
+          window.setTimeout(() => notify(balanced.maxOduExceededWarning!), 100);
+        }
+        return balanced.project;
+      }
+      return recalced;
     });
 
     const trDisp = effectiveCapacityKw > 0 ? ` · ${(effectiveCapacityKw / 3.517).toFixed(2)} TR` : '';
@@ -685,12 +727,34 @@ export default function App() {
             )
           : prev.requirements;
 
-      return recalculateProjectEngineering(
+      const recalced = recalculateProjectEngineering(
         { ...prev, equipment: nextEq, requirements: nextReqs },
         target.systemId,
         catalog,
-        standards.firstBranchIduPiping
+        standards.firstBranchIduPiping,
+        standards.refnetStandards
       );
+
+      if (
+        (target.category === 'INDOOR_UNIT' || target.category === 'OUTDOOR_UNIT') &&
+        (patch.capacityKw !== undefined ||
+          patch.hp !== undefined ||
+          patch.modelNumber !== undefined)
+      ) {
+        const balanced = autoBalanceSystemOdus(recalced, target.systemId, catalog, standards);
+        if (balanced.addedOdus.length > 0) {
+          window.setTimeout(() => {
+            notify(
+              `Auto-added ${balanced.addedOdus.length} compatible ${balanced.project.details.dischargeType} ODU(s): ${balanced.addedOdus.map((o) => o.modelNumber).join(', ')}.`
+            );
+          }, 0);
+        }
+        if (balanced.maxOduExceededWarning) {
+          window.setTimeout(() => notify(balanced.maxOduExceededWarning!), 100);
+        }
+        return balanced.project;
+      }
+      return recalced;
     });
   };
 
@@ -731,7 +795,8 @@ export default function App() {
         },
         source.systemId,
         catalog,
-        standards.firstBranchIduPiping
+        standards.firstBranchIduPiping,
+        standards.refnetStandards
       );
     });
   };
@@ -793,7 +858,8 @@ export default function App() {
         },
         'ALL',
         catalog,
-        standards.firstBranchIduPiping
+        standards.firstBranchIduPiping,
+        standards.refnetStandards
       );
     });
   };
@@ -834,7 +900,8 @@ export default function App() {
         { ...prev, equipment: nextEq, pipes: nextPipes, requirements: nextReqs },
         target.systemId,
         catalog,
-        standards.firstBranchIduPiping
+        standards.firstBranchIduPiping,
+        standards.refnetStandards
       );
     });
     if (highlightedRecordId === recordId) {
@@ -884,7 +951,8 @@ export default function App() {
         { ...prev, equipment: running, requirements: nextReqs },
         'ALL',
         catalog,
-        standards.firstBranchIduPiping
+        standards.firstBranchIduPiping,
+        standards.refnetStandards
       );
     });
   };
@@ -928,7 +996,8 @@ export default function App() {
         { ...prev, equipment: nextEq, pipes: nextPipes, requirements: nextReqs },
         'ALL',
         catalog,
-        standards.firstBranchIduPiping
+        standards.firstBranchIduPiping,
+        standards.refnetStandards
       );
     });
     if (highlightedRecordId && idSet.has(highlightedRecordId)) {
@@ -952,7 +1021,8 @@ export default function App() {
         nextProj,
         pipe.systemId,
         catalog,
-        standards.firstBranchIduPiping
+        standards.firstBranchIduPiping,
+        standards.refnetStandards
       );
     });
     notify(`Connected ${pipe.fromEquipmentId} → ${pipe.toEquipmentId} (${pipe.lengthM.toFixed(1)} m).`);
@@ -977,7 +1047,8 @@ export default function App() {
         { ...prev, equipment: nextEq, pipes: nextPipes },
         target.systemId,
         catalog,
-        standards.firstBranchIduPiping
+        standards.firstBranchIduPiping,
+        standards.refnetStandards
       );
     });
   };
@@ -1002,7 +1073,8 @@ export default function App() {
         { ...prev, equipment: nextEq, pipes: nextPipes },
         target.systemId,
         catalog,
-        standards.firstBranchIduPiping
+        standards.firstBranchIduPiping,
+        standards.refnetStandards
       );
     });
     notify('Removed refrigerant pipe segment.');
@@ -1071,7 +1143,8 @@ export default function App() {
         },
         target.systemId,
         catalog,
-        standards.firstBranchIduPiping
+        standards.firstBranchIduPiping,
+        standards.refnetStandards
       );
     });
   };
@@ -1152,7 +1225,7 @@ export default function App() {
         (e) => e.systemId === systemId && e.category === 'OUTDOOR_UNIT'
       );
       if (!existingOdu) return prev;
-      return recalculateProjectEngineering(
+      const recalced = recalculateProjectEngineering(
         {
           ...prev,
           equipment: prev.equipment.map((e) =>
@@ -1180,8 +1253,21 @@ export default function App() {
         },
         systemId,
         catalog,
-        standards.firstBranchIduPiping
+        standards.firstBranchIduPiping,
+        standards.refnetStandards
       );
+      const balanced = autoBalanceSystemOdus(recalced, systemId, catalog, standards);
+      if (balanced.addedOdus.length > 0) {
+        window.setTimeout(() => {
+          notify(
+            `Auto-added ${balanced.addedOdus.length} compatible ${balanced.project.details.dischargeType} ODU(s): ${balanced.addedOdus.map((o) => o.modelNumber).join(', ')}.`
+          );
+        }, 0);
+      }
+      if (balanced.maxOduExceededWarning) {
+        window.setTimeout(() => notify(balanced.maxOduExceededWarning!), 100);
+      }
+      return balanced.project;
     });
     notify(`Updated System ODU selection to ${newOduModel}.`);
   };
@@ -1462,7 +1548,8 @@ export default function App() {
         },
         newSysId,
         catalog,
-        standards.firstBranchIduPiping
+        standards.firstBranchIduPiping,
+        standards.refnetStandards
       );
     });
     setOpenMenu(null);
@@ -1495,7 +1582,13 @@ export default function App() {
     const targetId =
       scope === 'current' && selectedSystemId !== 'ALL' ? selectedSystemId : 'ALL';
     updateProject((prev) =>
-      recalculateProjectEngineering(prev, targetId, catalog, standards.firstBranchIduPiping)
+      recalculateProjectEngineering(
+        prev,
+        targetId,
+        catalog,
+        standards.firstBranchIduPiping,
+        standards.refnetStandards
+      )
     );
     setOpenMenu(null);
     notify(label);
@@ -1525,7 +1618,10 @@ export default function App() {
     setActiveTab('designer');
     setViewScreen('workspace');
     setShowNewDetailsModal(false);
+    setShowNewOduModal(false);
+    setPendingNewProjectDetails(null);
     setNewProjectDischarge(null);
+    setIsDirty(false);
     void saveProjectToCloud(nextProject, true);
     notify(`Created "${details.projectName}" (${details.dischargeType}).`);
   };
@@ -1543,6 +1639,7 @@ export default function App() {
         setHighlightedRecordId(null);
         setPastHistory([]);
         setFutureHistory([]);
+        setIsDirty(false);
         setDesignerSubView('sld');
         setActiveTab('designer');
         setViewScreen('workspace');
@@ -1751,6 +1848,7 @@ export default function App() {
       setFutureHistory([]);
       setDesignerSubView('sld');
       setActiveTab('designer');
+      setIsDirty(false);
       setViewScreen('workspace');
       setShowOpenProjectsModal(false);
       notify(`Opened template "${stamped.details.projectName}".`);
@@ -1759,12 +1857,15 @@ export default function App() {
   );
 
   const handleCloseToStartup = useCallback(() => {
-    void saveProjectToCloud(project, true);
     setOpenMenu(null);
+    if (isDirty) {
+      setShowCloseConfirmModal(true);
+      return;
+    }
     setHighlightedRecordId(null);
     setViewScreen('startup');
-    notify('Closed project workspace. Returned to Startup Screen.');
-  }, [notify, project, saveProjectToCloud]);
+    notify('Closed drawing. Returned to starting page.');
+  }, [isDirty, notify]);
 
   const handleSwitchDischargeType = (nextDischarge: 'Top Discharge' | 'Side Discharge') => {
     updateProject((prev) => {
@@ -1807,7 +1908,8 @@ export default function App() {
         },
         'ALL',
         catalog,
-        standards.firstBranchIduPiping
+        standards.firstBranchIduPiping,
+        standards.refnetStandards
       );
     });
     notify(`Switched Outdoor Unit configuration to ${nextDischarge}.`);
@@ -2125,7 +2227,8 @@ export default function App() {
         },
         targetSystemId,
         catalog,
-        standards.firstBranchIduPiping
+        standards.firstBranchIduPiping,
+        standards.refnetStandards
       );
     });
 
@@ -2209,8 +2312,10 @@ export default function App() {
           onSignIn={() => void signInWithGoogle()}
           onSignOut={() => void logOut()}
           onNewProject={() => {
+            setPendingNewProjectDetails(null);
             setNewProjectDischarge(null);
-            setShowNewOduModal(true);
+            setShowNewOduModal(false);
+            setShowNewDetailsModal(true);
           }}
           onOpenExistingProjects={() => setShowOpenProjectsModal(true)}
           onOpenProjectByKey={(key) => void handleOpenProjectByKey(key)}
@@ -2335,13 +2440,16 @@ export default function App() {
                   <button
                     type="button"
                     onClick={() => {
+                      setPendingNewProjectDetails(null);
                       setNewProjectDischarge(null);
-                      setShowNewOduModal(true);
+                      setShowNewOduModal(false);
+                      setShowNewDetailsModal(true);
                       setOpenMenu(null);
                     }}
-                    className="w-full text-left px-3 py-1.5 hover:bg-[#001B6B] hover:text-white text-[#001B6B] font-semibold"
+                    className="w-full text-left px-3 py-1.5 hover:bg-[#001B6B] hover:text-white text-[#001B6B] font-semibold flex justify-between"
                   >
-                    New Project...
+                    <span>New Project...</span>
+                    <span className="opacity-70 font-mono text-[10px]">Ctrl+P</span>
                   </button>
                   <button
                     type="button"
@@ -2439,9 +2547,10 @@ export default function App() {
                   <button
                     type="button"
                     onClick={handleCloseToStartup}
-                    className="w-full text-left px-3 py-1.5 hover:bg-[#001B6B] hover:text-white text-slate-800 font-medium"
+                    className="w-full text-left px-3 py-1.5 hover:bg-[#001B6B] hover:text-white text-slate-800 font-medium flex justify-between"
                   >
-                    Close Project (Startup Screen)
+                    <span>Close Current Drawing</span>
+                    <span className="opacity-70 font-mono text-[10px]">Ctrl+L</span>
                   </button>
                   <div className="my-0.5 border-t border-[#CBD5E1]" />
                   <button
@@ -2921,11 +3030,15 @@ export default function App() {
             <button
               type="button"
               onClick={() => void saveProjectToCloud(project, false)}
-              className="px-2.5 py-1 rounded-[2px] border border-[#94A3B8] bg-white hover:bg-slate-50 text-slate-900 font-medium inline-flex items-center gap-1 text-[11px]"
+              className={`px-2.5 py-1 rounded-[2px] border font-medium inline-flex items-center gap-1 text-[11px] ${
+                isDirty
+                  ? 'border-amber-500 bg-amber-50 hover:bg-amber-100 text-[#001B6B] font-semibold'
+                  : 'border-[#94A3B8] bg-white hover:bg-slate-50 text-slate-900'
+              }`}
               title="Save Project (Ctrl+S)"
             >
               <Save className="w-3 h-3 text-[#001B6B]" />
-              Save
+              {isDirty ? 'Save *' : 'Save'}
             </button>
           </div>
 
@@ -2997,6 +3110,7 @@ export default function App() {
           <EquipmentDesigner
             project={project}
             catalog={catalog}
+            standards={standards}
             summary={summary}
             selectedSystemId={selectedSystemId}
             initialSubView={designerSubView}
@@ -3198,36 +3312,66 @@ export default function App() {
         />
       )}
 
-      {showNewOduModal && (
-        <NewProjectOduSelectionModal
-          catalog={catalog}
-          initialSelection={newProjectDischarge}
-          onNext={(chosen) => {
-            setNewProjectDischarge(chosen);
-            setShowNewOduModal(false);
-            setShowNewDetailsModal(true);
+      {/* Step 1: New Project Details FIRST (Ctrl+P or New Project button) */}
+      {showNewDetailsModal && (
+        <ProjectDetailsModal
+          details={pendingNewProjectDetails || newProjectDefaultDetails}
+          mode="new"
+          hideDischargePicker={true}
+          titleOverride="New Project — Step 1 of 2: Project and Customer Details"
+          saveLabelOverride="Next: Select ODU Discharge →"
+          onSave={(details) => {
+            setPendingNewProjectDetails(details);
+            setShowNewDetailsModal(false);
+            setNewProjectDischarge(null);
+            setShowNewOduModal(true);
           }}
           onClose={() => {
-            setShowNewOduModal(false);
+            setShowNewDetailsModal(false);
+            setPendingNewProjectDetails(null);
             setNewProjectDischarge(null);
           }}
         />
       )}
 
-      {showNewDetailsModal && newProjectDischarge && (
-        <ProjectDetailsModal
-          details={newProjectDefaultDetails}
-          mode="new"
-          titleOverride={`New Project — Project and Customer Details (${newProjectDischarge})`}
+      {/* Step 2: Select ODU Discharge Type AFTER entering Project Details (NO default pre-selected!) */}
+      {showNewOduModal && (
+        <NewProjectOduSelectionModal
+          catalog={catalog}
+          initialSelection={newProjectDischarge}
           onBack={() => {
-            setShowNewDetailsModal(false);
-            setShowNewOduModal(true);
+            setShowNewOduModal(false);
+            setShowNewDetailsModal(true);
           }}
-          onSave={handleCreateProjectFromWizard}
+          onNext={(chosen) => {
+            const baseDetails = pendingNewProjectDetails || newProjectDefaultDetails;
+            handleCreateProjectFromWizard({ ...baseDetails, dischargeType: chosen });
+          }}
           onClose={() => {
-            setShowNewDetailsModal(false);
+            setShowNewOduModal(false);
+            setPendingNewProjectDetails(null);
             setNewProjectDischarge(null);
           }}
+        />
+      )}
+
+      {showCloseConfirmModal && (
+        <CloseDrawingConfirmModal
+          projectName={project.details.projectName}
+          onSaveAndClose={async () => {
+            await saveProjectToCloud(project, false);
+            setShowCloseConfirmModal(false);
+            setHighlightedRecordId(null);
+            setViewScreen('startup');
+          }}
+          onDiscardAndClose={() => {
+            setShowCloseConfirmModal(false);
+            setIsDirty(false);
+            setHighlightedRecordId(null);
+            setViewScreen('startup');
+            notify('Closed drawing without saving unsaved changes.');
+          }}
+          onCancel={() => setShowCloseConfirmModal(false)}
         />
       )}
 

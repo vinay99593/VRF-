@@ -943,9 +943,36 @@ export const DEFAULT_TECHNICAL_STANDARDS: import('../types/vrf').TechnicalStanda
   }),
 };
 
+export const MAX_ODUS_PER_SYSTEM = 4;
+
+/**
+ * Selects the best compatible ODU model matching the project discharge type
+ * for a given capacity deficit (kW). Never mixes Top and Side discharge.
+ */
+export function findCompatibleOduForDeficit(
+  deficitKw: number,
+  dischargeType: 'Top Discharge' | 'Side Discharge',
+  catalog: CatalogItem[] = VRF_CATALOG
+): CatalogItem | null {
+  const compatible = catalog
+    .filter(
+      (c) =>
+        c.category === 'OUTDOOR_UNIT' &&
+        c.capacityKw > 0 &&
+        isCatalogItemCompatibleWithDischarge(c, dischargeType)
+    )
+    .sort((a, b) => a.capacityKw - b.capacityKw);
+  if (compatible.length === 0) return null;
+  return (
+    compatible.find((c) => c.capacityKw >= deficitKw) ||
+    compatible[compatible.length - 1]
+  );
+}
+
 /**
  * Separate Function: Table 4 Pipe Sizing (First Branch to IDUs - BL)
  * Strictly calculated using the SUM of IDU cooling capacity (never ODU TR alone).
+ * Emits missingRangeWarning instead of inventing specs when a range is missing.
  */
 export function calculateFirstBranchPipesFromIduSum(
   totalIduCapacityKw: number,
@@ -956,10 +983,49 @@ export function calculateFirstBranchPipesFromIduSum(
     .slice()
     .sort((a, b) => a.maxCapacityKw - b.maxCapacityKw);
 
-  const matched =
-    rows.find((r) => safeKw >= r.minCapacityKw && safeKw <= r.maxCapacityKw) ||
-    rows.find((r) => safeKw <= r.maxCapacityKw) ||
-    rows[rows.length - 1];
+  if (rows.length === 0) {
+    return {
+      matchedRow: null,
+      totalIduKw: Number(safeKw.toFixed(2)),
+      totalIduTr: Number((safeKw / 3.517).toFixed(2)),
+      suctionMm: 0,
+      suctionIn: '—',
+      liquidMm: 0,
+      liquidIn: '—',
+      missingRangeWarning: 'Table 4 First Branch pipe sizing standards are empty.',
+    };
+  }
+
+  if (safeKw <= 0) {
+    return {
+      matchedRow: null,
+      totalIduKw: 0,
+      totalIduTr: 0,
+      suctionMm: 0,
+      suctionIn: '—',
+      liquidMm: 0,
+      liquidIn: '—',
+      missingRangeWarning: 'Connected IDU capacity is 0 kW — connect IDUs to calculate pipe sizes.',
+    };
+  }
+
+  const exactMatch = rows.find((r) => safeKw >= r.minCapacityKw && safeKw <= r.maxCapacityKw);
+  const nextUpper = !exactMatch ? rows.find((r) => safeKw <= r.maxCapacityKw) : undefined;
+  const maxRow = rows[rows.length - 1];
+  const matched = exactMatch || nextUpper || null;
+
+  if (!matched) {
+    return {
+      matchedRow: null,
+      totalIduKw: Number(safeKw.toFixed(2)),
+      totalIduTr: Number((safeKw / 3.517).toFixed(2)),
+      suctionMm: 0,
+      suctionIn: '—',
+      liquidMm: 0,
+      liquidIn: '—',
+      missingRangeWarning: `Connected IDU load ${safeKw.toFixed(1)} kW (${(safeKw / 3.517).toFixed(2)} TR) exceeds maximum verified Table 4 range (${maxRow.maxCapacityKw} kW / ${maxRow.maxCapacityTr} TR). Split into another VRF system.`,
+    };
+  }
 
   return {
     matchedRow: matched,
@@ -969,11 +1035,13 @@ export function calculateFirstBranchPipesFromIduSum(
     suctionIn: matched.suctionDiaIn || mmToInchLabel(matched.suctionDiaMm),
     liquidMm: matched.liquidDiaMm,
     liquidIn: matched.liquidDiaIn || mmToInchLabel(matched.liquidDiaMm),
+    missingRangeWarning: undefined as string | undefined,
   };
 }
 
 /**
  * Separate Function: Refnet Selection split strictly into IDU Side Refnet vs ODU Side Interconnecting Refnet.
+ * Emits missingRangeWarning instead of silently inventing specs when capacity is outside the table.
  */
 export function selectSeparateRefnetModels(
   totalIduCapacityKw: number,
@@ -984,45 +1052,95 @@ export function selectSeparateRefnetModels(
   const table =
     refnetStandards.length > 0 ? refnetStandards : DEFAULT_TECHNICAL_STANDARDS.refnetStandards;
 
-  const iduSideOptions = table.filter((r) => r.refnetSide === 'IDU_SIDE');
-  const oduSideOptions = table.filter((r) => r.refnetSide === 'ODU_SIDE_INTERCONNECT');
+  const iduSideOptions = table
+    .filter((r) => r.refnetSide === 'IDU_SIDE')
+    .slice()
+    .sort((a, b) => a.maxCapacityKw - b.maxCapacityKw);
+  // Prefer standard BVRJ Y-branch Refnet kits over multi-port BVRH headers for auto-selection
+  const iduBranchCandidates = [
+    ...iduSideOptions.filter((r) => !r.modelNumber.toUpperCase().includes('BVRH')),
+    ...iduSideOptions.filter((r) => r.modelNumber.toUpperCase().includes('BVRH')),
+  ];
+  const oduSideOptions = table
+    .filter((r) => r.refnetSide === 'ODU_SIDE_INTERCONNECT')
+    .slice()
+    .sort((a, b) => a.maxCapacityKw - b.maxCapacityKw);
 
   const safeIduKw = Math.max(0, totalIduCapacityKw);
-  const recommendedIduSide =
-    iduSideOptions
-      .slice()
-      .sort((a, b) => a.maxCapacityKw - b.maxCapacityKw)
-      .find((r) => safeIduKw >= r.minCapacityKw && safeIduKw <= r.maxCapacityKw) ||
-    iduSideOptions.find((r) => safeIduKw <= r.maxCapacityKw) ||
-    iduSideOptions[0] ||
-    null;
+  let missingIduRefnetWarning: string | undefined;
+  let recommendedIduSide: import('../types/vrf').RefnetStandardItem | null = null;
+
+  if (safeIduKw > 0) {
+    recommendedIduSide =
+      iduBranchCandidates.find((r) => safeIduKw >= r.minCapacityKw && safeIduKw <= r.maxCapacityKw) ||
+      iduBranchCandidates.find((r) => safeIduKw <= r.maxCapacityKw) ||
+      null;
+    if (!recommendedIduSide) {
+      missingIduRefnetWarning =
+        iduSideOptions.length === 0
+          ? 'No IDU-side Refnet standards configured.'
+          : `Downstream IDU load ${safeIduKw.toFixed(1)} kW exceeds maximum IDU-side Refnet range (${iduSideOptions[iduSideOptions.length - 1].maxCapacityKw} kW).`;
+    }
+  } else {
+    recommendedIduSide = iduBranchCandidates[0] || null;
+  }
 
   const safeOduKw = Math.max(0, totalOduCapacityKw);
-  const recommendedOduSide =
-    oduCount > 1 || safeOduKw >= 60
-      ? oduSideOptions.find(
-          (r) => safeOduKw >= r.minCapacityKw && safeOduKw <= r.maxCapacityKw
-        ) ||
-        oduSideOptions[0] ||
-        null
-      : null;
+  let missingOduRefnetWarning: string | undefined;
+  let recommendedOduSide: import('../types/vrf').RefnetStandardItem | null = null;
+
+  if (oduCount > 1) {
+    recommendedOduSide =
+      oduSideOptions.find((r) => safeOduKw >= r.minCapacityKw && safeOduKw <= r.maxCapacityKw) ||
+      oduSideOptions.find((r) => safeOduKw <= r.maxCapacityKw) ||
+      null;
+    if (!recommendedOduSide) {
+      missingOduRefnetWarning =
+        oduSideOptions.length === 0
+          ? 'No ODU-side interconnecting Refnet standards configured.'
+          : `Total ODU capacity ${safeOduKw.toFixed(1)} kW exceeds maximum ODU-side Refnet range (${oduSideOptions[oduSideOptions.length - 1].maxCapacityKw} kW).`;
+    }
+  }
 
   return {
     iduSideOptions,
     recommendedIduSide,
     oduSideOptions,
     recommendedOduSide,
+    missingIduRefnetWarning,
+    missingOduRefnetWarning,
   };
 }
 
 /**
- * Recommends a compatible Refnet model based on downstream connected cooling capacity (kW)
+ * Recommends a compatible Refnet model strictly from refnetStandards based on downstream capacity (kW).
+ * Prefers standard BVRJ Y-branch kits over BVRH headers and returns null if no standard range matches.
  */
-export function recommendRefnetModel(downstreamKw: number, isOutdoorHeader = false): string {
-  if (isOutdoorHeader) return 'O BVRJ-24-63-O';
-  if (downstreamKw <= 22.4) return 'A BVRJ-5-6-I';
-  if (downstreamKw <= 63.0) return 'B BVRJ-8-19-I';
-  return 'C BVRJ-24-63-I';
+export function recommendRefnetModel(
+  downstreamKw: number,
+  isOutdoorHeader = false,
+  refnetStandards: import('../types/vrf').RefnetStandardItem[] = DEFAULT_TECHNICAL_STANDARDS.refnetStandards
+): string | null {
+  const table =
+    refnetStandards.length > 0 ? refnetStandards : DEFAULT_TECHNICAL_STANDARDS.refnetStandards;
+  const side = isOutdoorHeader ? 'ODU_SIDE_INTERCONNECT' : 'IDU_SIDE';
+  const sorted = table
+    .filter((r) => r.refnetSide === side)
+    .slice()
+    .sort((a, b) => a.maxCapacityKw - b.maxCapacityKw);
+  const candidates = isOutdoorHeader
+    ? sorted
+    : [
+        ...sorted.filter((r) => !r.modelNumber.toUpperCase().includes('BVRH')),
+        ...sorted.filter((r) => r.modelNumber.toUpperCase().includes('BVRH')),
+      ];
+
+  if (candidates.length === 0) return null;
+  if (downstreamKw <= 0) return candidates[0].modelNumber;
+  const matched =
+    candidates.find((r) => downstreamKw >= r.minCapacityKw && downstreamKw <= r.maxCapacityKw) ||
+    candidates.find((r) => downstreamKw <= r.maxCapacityKw);
+  return matched ? matched.modelNumber : null;
 }
 
 /**
@@ -1033,12 +1151,16 @@ export function calculatePipeDiametersForCapacity(
   downstreamKw: number,
   pipeType: 'Liquid' | 'Gas' | 'Suction' | 'Oil Equalising' = 'Liquid',
   firstBranchStandards?: import('../types/vrf').FirstBranchIduPipeStandard[]
-): { liquidMm: number; gasMm: number } {
+): { liquidMm: number; gasMm: number; missingRangeWarning?: string } {
   if (pipeType === 'Oil Equalising') {
     return { liquidMm: 6.4, gasMm: 6.4 };
   }
   const calc = calculateFirstBranchPipesFromIduSum(downstreamKw, firstBranchStandards);
-  return { liquidMm: calc.liquidMm, gasMm: calc.suctionMm };
+  return {
+    liquidMm: calc.liquidMm,
+    gasMm: calc.suctionMm,
+    missingRangeWarning: calc.missingRangeWarning,
+  };
 }
 
 export function formatCapacity(capacityKw: number, unit: 'KW' | 'TR'): string {

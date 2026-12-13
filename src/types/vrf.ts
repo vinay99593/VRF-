@@ -317,6 +317,7 @@ export interface SavedProjectMeta {
   updatedAt: string;
   lastOpenedAt: string;
   systemCount: number;
+  oduCount: number;
   equipmentCount: number;
   pipeCount: number;
   status: 'Verified (PASS)' | 'Draft' | 'Needs Review';

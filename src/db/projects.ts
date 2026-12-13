@@ -252,6 +252,8 @@ export async function listUserProjects(userId: number) {
     return rows.map((r) => {
       const snap = r.snapshotJson as VrfProject;
       const eqCount = snap?.equipment?.length ?? 0;
+      const oduCount =
+        snap?.equipment?.filter((e) => e.category === 'OUTDOOR_UNIT').length ?? 0;
       const pipeCount = snap?.pipes?.length ?? 0;
       const computedStatus: 'Verified (PASS)' | 'Draft' | 'Needs Review' =
         snap?.statusLabel ||
@@ -280,6 +282,7 @@ export async function listUserProjects(userId: number) {
           snap?.lastOpenedAt ||
           (r.updatedAt instanceof Date ? r.updatedAt.toISOString() : String(r.updatedAt)),
         systemCount: snap?.systems?.length ?? 0,
+        oduCount,
         equipmentCount: eqCount,
         pipeCount,
         status: computedStatus,

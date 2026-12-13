@@ -756,19 +756,29 @@ export const CapacitySelectionModal: React.FC<CapacitySelectionModalProps> = ({
 
                 <div className="p-2.5 bg-blue-50/70 border border-blue-200 rounded text-[11px] space-y-1 tabular-nums">
                   <div>
-                    <strong>Matched Table 4 Range:</strong> {table4Calc.matchedRow.capacityRangeLabel}
+                    <strong>Matched Table 4 Range:</strong>{' '}
+                    {table4Calc.matchedRow?.capacityRangeLabel || 'Out of Verified Range'}
                   </div>
+                  {table4Calc.missingRangeWarning && (
+                    <div className="p-2 bg-amber-50 border border-amber-300 rounded text-amber-900 font-medium">
+                      {table4Calc.missingRangeWarning}
+                    </div>
+                  )}
                   <div className="grid grid-cols-2 gap-2 pt-1">
                     <div>
                       <span className="text-slate-600">Suction Pipe: </span>
                       <strong className="font-mono text-[#0B2C52]">
-                        {finalSuctionMm} mm ({mmToInchLabel(finalSuctionMm)})
+                        {finalSuctionMm > 0
+                          ? `${finalSuctionMm} mm (${mmToInchLabel(finalSuctionMm)})`
+                          : '—'}
                       </strong>
                     </div>
                     <div>
                       <span className="text-slate-600">Liquid Pipe: </span>
                       <strong className="font-mono text-[#0B2C52]">
-                        {finalLiquidMm} mm ({mmToInchLabel(finalLiquidMm)})
+                        {finalLiquidMm > 0
+                          ? `${finalLiquidMm} mm (${mmToInchLabel(finalLiquidMm)})`
+                          : '—'}
                       </strong>
                     </div>
                   </div>

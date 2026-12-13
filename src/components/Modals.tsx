@@ -260,10 +260,21 @@ export const ProjectDetailsModal: React.FC<{
   details: ProjectDetails;
   mode?: 'new' | 'edit';
   titleOverride?: string;
+  hideDischargePicker?: boolean;
+  saveLabelOverride?: string;
   onBack?: () => void;
   onSave: (next: ProjectDetails) => void;
   onClose: () => void;
-}> = ({ details, mode = 'edit', titleOverride, onBack, onSave, onClose }) => {
+}> = ({
+  details,
+  mode = 'edit',
+  titleOverride,
+  hideDischargePicker = false,
+  saveLabelOverride,
+  onBack,
+  onSave,
+  onClose,
+}) => {
   const [draft, setDraft] = useState<ProjectDetails>(structuredClone(details));
   const [tab, setTab] = useState<'customer' | 'design'>('customer');
   const [validationError, setValidationError] = useState<string | null>(null);
@@ -371,31 +382,33 @@ export const ProjectDetailsModal: React.FC<{
 
           {tab === 'customer' ? (
             <>
-              <div className="flex flex-wrap items-center justify-between gap-3 px-3 py-2 border border-[#B8C2CC] bg-white rounded-[2px]">
-                <span className="font-semibold text-[#001B6B]">Outdoor Unit Type:</span>
-                <div className="flex items-center gap-5">
-                  <label className="inline-flex items-center gap-2 font-medium cursor-pointer px-2 py-1 rounded-[2px] border border-[#CBD5E1] hover:border-[#0052A5] bg-[#F8FAFC]">
-                    <input
-                      type="checkbox"
-                      checked={draft.dischargeType === 'Top Discharge'}
-                      onChange={() => setDraft({ ...draft, dischargeType: 'Top Discharge' })}
-                      className="accent-[#001B6B]"
-                    />
-                    <TopDischargeOduIcon size={28} />
-                    <span>Top Discharge</span>
-                  </label>
-                  <label className="inline-flex items-center gap-2 font-medium cursor-pointer px-2 py-1 rounded-[2px] border border-[#CBD5E1] hover:border-[#0052A5] bg-[#F8FAFC]">
-                    <input
-                      type="checkbox"
-                      checked={draft.dischargeType === 'Side Discharge'}
-                      onChange={() => setDraft({ ...draft, dischargeType: 'Side Discharge' })}
-                      className="accent-[#001B6B]"
-                    />
-                    <SideDischargeOduIcon size={28} />
-                    <span>Side Discharge</span>
-                  </label>
+              {!hideDischargePicker && (
+                <div className="flex flex-wrap items-center justify-between gap-3 px-3 py-2 border border-[#B8C2CC] bg-white rounded-[2px]">
+                  <span className="font-semibold text-[#001B6B]">Outdoor Unit Type:</span>
+                  <div className="flex items-center gap-5">
+                    <label className="inline-flex items-center gap-2 font-medium cursor-pointer px-2 py-1 rounded-[2px] border border-[#CBD5E1] hover:border-[#0052A5] bg-[#F8FAFC]">
+                      <input
+                        type="checkbox"
+                        checked={draft.dischargeType === 'Top Discharge'}
+                        onChange={() => setDraft({ ...draft, dischargeType: 'Top Discharge' })}
+                        className="accent-[#001B6B]"
+                      />
+                      <TopDischargeOduIcon size={28} />
+                      <span>Top Discharge</span>
+                    </label>
+                    <label className="inline-flex items-center gap-2 font-medium cursor-pointer px-2 py-1 rounded-[2px] border border-[#CBD5E1] hover:border-[#0052A5] bg-[#F8FAFC]">
+                      <input
+                        type="checkbox"
+                        checked={draft.dischargeType === 'Side Discharge'}
+                        onChange={() => setDraft({ ...draft, dischargeType: 'Side Discharge' })}
+                        className="accent-[#001B6B]"
+                      />
+                      <SideDischargeOduIcon size={28} />
+                      <span>Side Discharge</span>
+                    </label>
+                  </div>
                 </div>
-              </div>
+              )}
 
               <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                 <div className="border border-[#B8C2CC] bg-white rounded-[2px] p-3 space-y-2">
@@ -885,7 +898,7 @@ export const ProjectDetailsModal: React.FC<{
                 onClick={validateAndSave}
                 className="px-4 py-1 bg-[#001B6B] text-white rounded-[2px] font-medium hover:bg-[#0B2C52]"
               >
-                {mode === 'new' ? 'Done — Start Drawing' : 'Done'}
+                {saveLabelOverride || (mode === 'new' ? 'Next: Select ODU Discharge →' : 'Done')}
               </button>
             )}
             <button
