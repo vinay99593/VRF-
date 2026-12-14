@@ -232,48 +232,71 @@ export const StartupScreen: React.FC<{
   );
 };
 
-/* 2. New Project Step 2 — Select ODU Discharge Type (NO Pre-Selected Default!) */
+/* 2. New Project Step 2 — Select ODU Discharge Type + Starting ODU Model & Capacity (NO Pre-Selected Default!) */
 export const NewProjectOduSelectionModal: React.FC<{
   catalog: CatalogItem[];
   initialSelection?: 'Top Discharge' | 'Side Discharge' | null;
   onBack?: () => void;
-  onNext: (dischargeType: 'Top Discharge' | 'Side Discharge') => void;
+  onNext: (
+    dischargeType: 'Top Discharge' | 'Side Discharge',
+    selectedOduModel: CatalogItem
+  ) => void;
   onClose: () => void;
 }> = ({ catalog, initialSelection = null, onBack, onNext, onClose }) => {
   const [selected, setSelected] = useState<'Top Discharge' | 'Side Discharge' | null>(
     initialSelection
   );
+  const [selectedOduModelNumber, setSelectedOduModelNumber] = useState<string>('');
 
   const topModels = useMemo(
     () =>
-      catalog.filter(
-        (c) =>
-          c.category === 'OUTDOOR_UNIT' &&
-          (c.dischargeCompatibility || c.dischargeType) !== 'Side Discharge'
-      ),
+      catalog
+        .filter(
+          (c) =>
+            c.category === 'OUTDOOR_UNIT' &&
+            (c.dischargeCompatibility || c.dischargeType) !== 'Side Discharge'
+        )
+        .sort((a, b) => a.capacityKw - b.capacityKw),
     [catalog]
   );
 
   const sideModels = useMemo(
     () =>
-      catalog.filter(
-        (c) =>
-          c.category === 'OUTDOOR_UNIT' &&
-          (c.dischargeCompatibility || c.dischargeType) === 'Side Discharge'
-      ),
+      catalog
+        .filter(
+          (c) =>
+            c.category === 'OUTDOOR_UNIT' &&
+            (c.dischargeCompatibility || c.dischargeType) === 'Side Discharge'
+        )
+        .sort((a, b) => a.capacityKw - b.capacityKw),
     [catalog]
   );
 
+  const availableOduModels = selected === 'Top Discharge' ? topModels : selected === 'Side Discharge' ? sideModels : [];
+  const chosenOdu = useMemo(
+    () => availableOduModels.find((m) => m.modelNumber === selectedOduModelNumber) || null,
+    [availableOduModels, selectedOduModelNumber]
+  );
+
+  const handleChooseDischarge = (nextType: 'Top Discharge' | 'Side Discharge') => {
+    setSelected(nextType);
+    const list = nextType === 'Top Discharge' ? topModels : sideModels;
+    // Clear model if not compatible with newly selected discharge type
+    if (!list.some((m) => m.modelNumber === selectedOduModelNumber)) {
+      setSelectedOduModelNumber('');
+    }
+  };
+
   return (
     <div className="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-3">
-      <div className="bg-[#ECEEF2] border border-[#64748B] rounded-[2px] shadow-2xl w-full max-w-3xl overflow-hidden text-xs">
-        <div className="px-3.5 py-2 bg-[#001B6B] text-white flex items-center justify-between border-b border-[#00124A]">
+      <div className="bg-[#ECEEF2] border border-[#64748B] rounded-[2px] shadow-2xl w-full max-w-3xl max-h-[92vh] flex flex-col overflow-hidden text-xs">
+        <div className="px-3.5 py-2 bg-[#001B6B] text-white flex items-center justify-between border-b border-[#00124A] shrink-0">
           <div>
             <h3 className="text-[13px] font-bold tracking-tight">
-              Select ODU Discharge Type
+              Select ODU Discharge Type &amp; Starting Outdoor Unit
             </h3>
             <p className="text-[11px] text-sky-100">
-              Step 2 of 2 — Choose Top Discharge or Side Discharge to load the compatible Blue Star VRF catalog.
+              Step 2 of 2 — Choose Top/Side Discharge, then select the ODU model &amp; capacity to auto-place on the drawing canvas.
             </p>
           </div>
           <button type="button" onClick={onClose} className="text-white/80 hover:text-white">
@@ -281,24 +304,24 @@ export const NewProjectOduSelectionModal: React.FC<{
           </button>
         </div>
 
-        <div className="p-5 space-y-4">
+        <div className="p-4 space-y-4 overflow-y-auto flex-1">
           <div className="px-3 py-2 bg-white border border-[#B8C2CC] rounded-[2px] text-slate-700 font-medium">
-            Choose <strong>TOP DISCHARGE</strong> or <strong>SIDE DISCHARGE</strong> to load the
-            compatible Blue Star VRF outdoor models and piping parameters:
+            <strong>1.</strong> Choose <strong>TOP DISCHARGE</strong> or <strong>SIDE DISCHARGE</strong>, then{' '}
+            <strong>2.</strong> pick the starting <strong>Blue Star ODU model &amp; capacity</strong> (it will appear automatically at the starting position of your SLD drawing).
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
             {/* OPTION 1: TOP DISCHARGE */}
             <button
               type="button"
-              onClick={() => setSelected('Top Discharge')}
-              className={`p-4 rounded-[2px] border-2 text-left transition-all flex flex-col justify-between gap-3 ${
+              onClick={() => handleChooseDischarge('Top Discharge')}
+              className={`p-3.5 rounded-[2px] border-2 text-left transition-all flex flex-col justify-between gap-2.5 ${
                 selected === 'Top Discharge'
                   ? 'border-[#001B6B] bg-white ring-2 ring-[#001B6B]/20 shadow-md'
                   : 'border-[#B8C2CC] bg-white hover:border-[#0052A5]'
               }`}
             >
-              <div className="space-y-3">
+              <div className="space-y-2.5">
                 <div className="flex items-start justify-between">
                   <span className="px-2 py-0.5 bg-[#DDE2E9] text-[#001B6B] font-bold text-[10.5px] rounded-[2px] border border-[#B8C2CC]">
                     OPTION 1
@@ -312,22 +335,22 @@ export const NewProjectOduSelectionModal: React.FC<{
                   />
                 </div>
 
-                <div className="py-3 px-4 bg-[#F8FAFC] border border-slate-200 rounded-[2px] flex flex-col items-center justify-center gap-2">
-                  <TopDischargeOduIcon size={76} />
+                <div className="py-2.5 px-3 bg-[#F8FAFC] border border-slate-200 rounded-[2px] flex flex-col items-center justify-center gap-1.5">
+                  <TopDischargeOduIcon size={64} />
                   <div className="text-sm font-bold tracking-wide text-[#001B6B]">
                     TOP DISCHARGE
                   </div>
-                  <div className="text-[11px] text-slate-600 text-center">
+                  <div className="text-[10.5px] text-slate-600 text-center">
                     Blue Star VRF V Plus / VRF IV Modular Top-Throw Series
                   </div>
                 </div>
               </div>
 
-              <div className="text-[11px] text-slate-600 border-t border-slate-200 pt-2">
+              <div className="text-[10.5px] text-slate-600 border-t border-slate-200 pt-1.5">
                 <strong>{topModels.length} Available Models:</strong>{' '}
                 <span className="font-mono">
-                  {topModels.slice(0, 5).map((m) => m.modelNumber).join(', ')}
-                  {topModels.length > 5 ? ` +${topModels.length - 5} more` : ''}
+                  {topModels.slice(0, 4).map((m) => m.modelNumber).join(', ')}
+                  {topModels.length > 4 ? ` +${topModels.length - 4} more` : ''}
                 </span>
               </div>
             </button>
@@ -335,14 +358,14 @@ export const NewProjectOduSelectionModal: React.FC<{
             {/* OPTION 2: SIDE DISCHARGE */}
             <button
               type="button"
-              onClick={() => setSelected('Side Discharge')}
-              className={`p-4 rounded-[2px] border-2 text-left transition-all flex flex-col justify-between gap-3 ${
+              onClick={() => handleChooseDischarge('Side Discharge')}
+              className={`p-3.5 rounded-[2px] border-2 text-left transition-all flex flex-col justify-between gap-2.5 ${
                 selected === 'Side Discharge'
                   ? 'border-[#001B6B] bg-white ring-2 ring-[#001B6B]/20 shadow-md'
                   : 'border-[#B8C2CC] bg-white hover:border-[#0052A5]'
               }`}
             >
-              <div className="space-y-3">
+              <div className="space-y-2.5">
                 <div className="flex items-start justify-between">
                   <span className="px-2 py-0.5 bg-[#DDE2E9] text-[#001B6B] font-bold text-[10.5px] rounded-[2px] border border-[#B8C2CC]">
                     OPTION 2
@@ -356,50 +379,112 @@ export const NewProjectOduSelectionModal: React.FC<{
                   />
                 </div>
 
-                <div className="py-3 px-4 bg-[#F8FAFC] border border-slate-200 rounded-[2px] flex flex-col items-center justify-center gap-2">
-                  <SideDischargeOduIcon size={76} />
+                <div className="py-2.5 px-3 bg-[#F8FAFC] border border-slate-200 rounded-[2px] flex flex-col items-center justify-center gap-1.5">
+                  <SideDischargeOduIcon size={64} />
                   <div className="text-sm font-bold tracking-wide text-[#001B6B]">
                     SIDE DISCHARGE
                   </div>
-                  <div className="text-[11px] text-slate-600 text-center">
+                  <div className="text-[10.5px] text-slate-600 text-center">
                     Blue Star VRF V S Compact Horizontal-Throw Series
                   </div>
                 </div>
               </div>
 
-              <div className="text-[11px] text-slate-600 border-t border-slate-200 pt-2">
+              <div className="text-[10.5px] text-slate-600 border-t border-slate-200 pt-1.5">
                 <strong>{sideModels.length} Available Models:</strong>{' '}
                 <span className="font-mono">
-                  {sideModels.slice(0, 5).map((m) => m.modelNumber).join(', ')}
-                  {sideModels.length > 5 ? ` +${sideModels.length - 5} more` : ''}
+                  {sideModels.slice(0, 4).map((m) => m.modelNumber).join(', ')}
+                  {sideModels.length > 4 ? ` +${sideModels.length - 4} more` : ''}
                 </span>
               </div>
             </button>
           </div>
+
+          {/* Step 2b: Choose starting ODU Model & Capacity */}
+          {selected && (
+            <div className="bg-white border border-[#001B6B]/40 rounded-[2px] p-3.5 space-y-2.5">
+              <div className="flex items-center justify-between gap-2 border-b border-slate-200 pb-1.5">
+                <div className="font-bold text-[#001B6B] text-[12px]">
+                  Select {selected} ODU Model &amp; Capacity (Auto-Placed on Canvas as ODU-101)
+                </div>
+                <span className="text-[10.5px] text-slate-500 font-mono">
+                  {availableOduModels.length} verified catalog model(s)
+                </span>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
+                {availableOduModels.map((model) => {
+                  const isPicked = selectedOduModelNumber === model.modelNumber;
+                  const trVal = (model.capacityKw / 3.517).toFixed(2);
+                  return (
+                    <button
+                      key={model.modelNumber}
+                      type="button"
+                      onClick={() => setSelectedOduModelNumber(model.modelNumber)}
+                      className={`p-2.5 rounded-[2px] border text-left transition-colors ${
+                        isPicked
+                          ? 'border-[#001B6B] bg-[#EFF6FF] ring-1 ring-[#001B6B]'
+                          : 'border-[#B8C2CC] bg-[#F8FAFC] hover:border-[#0052A5] hover:bg-white'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-1">
+                        <span className="font-mono font-bold text-[#001B6B] text-[11px] truncate">
+                          {model.modelNumber}
+                        </span>
+                        <input
+                          type="radio"
+                          name="odu-model-choice"
+                          readOnly
+                          checked={isPicked}
+                          className="accent-[#001B6B] shrink-0"
+                        />
+                      </div>
+                      <div className="mt-1 flex items-center justify-between font-mono text-[10.5px] text-slate-800">
+                        <span className="font-bold">{model.hp ?? '?'} HP</span>
+                        <span>
+                          {trVal} TR · {model.capacityKw.toFixed(1)} kW
+                        </span>
+                      </div>
+                      <div className="mt-0.5 text-[9.5px] text-slate-500 truncate">
+                        Pipe: Ø{model.nominalPipeGasMm ?? '—'}/{model.nominalPipeLiquidMm ?? '—'}mm ·{' '}
+                        {model.electricalSpec}
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
         </div>
 
-        <div className="px-4 py-2.5 bg-[#DDE2E9] border-t border-[#B8C2CC] flex items-center justify-between gap-2">
-          <div className="flex items-center gap-3">
+        <div className="px-4 py-2.5 bg-[#DDE2E9] border-t border-[#B8C2CC] flex items-center justify-between gap-2 shrink-0">
+          <div className="flex items-center gap-3 min-w-0">
             {onBack && (
               <button
                 type="button"
                 onClick={onBack}
-                className="px-3 py-1 border border-[#94A3B8] rounded-[2px] bg-white text-slate-800 hover:bg-slate-100 font-medium"
+                className="px-3 py-1 border border-[#94A3B8] rounded-[2px] bg-white text-slate-800 hover:bg-slate-100 font-medium shrink-0"
               >
-                ← Back to Project Details
+                ← Back
               </button>
             )}
-            <span className="text-[11px] text-slate-600">
-              {selected ? (
+            <span className="text-[11px] text-slate-700 truncate">
+              {selected && chosenOdu ? (
                 <>
-                  Selected: <strong className="text-[#001B6B]">{selected}</strong>
+                  Ready to auto-place:{' '}
+                  <strong className="text-[#001B6B] font-mono">
+                    ODU-101 ({chosenOdu.modelNumber} · {chosenOdu.hp ?? '?'} HP ·{' '}
+                    {(chosenOdu.capacityKw / 3.517).toFixed(2)} TR)
+                  </strong>
                 </>
+              ) : selected ? (
+                `Select a ${selected} ODU model above to continue.`
               ) : (
-                'No default selected — choose Top or Side Discharge to continue.'
+                'Choose Top Discharge or Side Discharge to continue.'
               )}
             </span>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 shrink-0">
             <button
               type="button"
               onClick={onClose}
@@ -409,17 +494,17 @@ export const NewProjectOduSelectionModal: React.FC<{
             </button>
             <button
               type="button"
-              disabled={!selected}
+              disabled={!selected || !chosenOdu}
               onClick={() => {
-                if (selected) onNext(selected);
+                if (selected && chosenOdu) onNext(selected, chosenOdu);
               }}
               className={`px-4 py-1 rounded-[2px] font-semibold transition-colors ${
-                selected
+                selected && chosenOdu
                   ? 'bg-[#001B6B] hover:bg-[#0B2C52] text-white'
                   : 'bg-slate-300 text-slate-500 cursor-not-allowed border border-slate-400/50'
               }`}
             >
-              Continue to Drawing Workspace →
+              Create &amp; Open Drawing →
             </button>
           </div>
         </div>

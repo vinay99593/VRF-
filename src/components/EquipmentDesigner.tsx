@@ -46,14 +46,22 @@ import {
   CatalogItem,
   DrawingAnnotation,
   EquipmentItem,
+  EquipmentType,
   PipeType,
   RefrigerantPipe,
   TechnicalStandardsBundle,
   VerificationSummary,
   VrfProject,
 } from '../types/vrf';
+import {
+  buildAiDrawingState,
+  type AiAction,
+  type AiExecutionResult,
+} from '../utils/aiDrawingExecutor';
 import { computeDownstreamCapacityKw } from '../utils/verificationEngine';
+import { AiCommandBar } from './AiCommandBar';
 import { CAD_TOOLBAR_ITEMS, ProductThumb } from './CadSymbols';
+import { IduSelectionModal } from './IduSelectionModal';
 
 interface EquipmentDesignerProps {
   project: VrfProject;
@@ -114,6 +122,7 @@ interface EquipmentDesignerProps {
   onToggleSnap: () => void;
   onZoomChange?: (zoom: number) => void;
   onOpenCapacitySelection?: () => void;
+  onExecuteAiActions?: (actions: AiAction[]) => AiExecutionResult;
 }
 
 type PipeSubMode =
@@ -179,6 +188,7 @@ export const EquipmentDesigner: React.FC<EquipmentDesignerProps> = ({
   onToggleSnap,
   onZoomChange,
   onOpenCapacitySelection,
+  onExecuteAiActions,
 }) => {
   const effectiveCatalog = catalog.length ? catalog : VRF_CATALOG;
   const catalogByModel = useMemo(
@@ -303,6 +313,16 @@ export const EquipmentDesigner: React.FC<EquipmentDesignerProps> = ({
     branchDirection: 'Right' | 'Left';
     waypoints: { x: number; y: number }[];
   } | null>(null);
+
+  // Catalog-validated IDU Selection Modal (triggered on IDU toolbar button click)
+  const [iduPickerTarget, setIduPickerTarget] = useState<{
+    label: string;
+    typeName: EquipmentType;
+  } | null>(null);
+
+  // Optional non-destructive reference image overlay uploaded through AI Command Bar
+  const [referenceOverlayUrl, setReferenceOverlayUrl] = useState<string | null>(null);
+  const [showReferenceOverlay, setShowReferenceOverlay] = useState<boolean>(false);
 
   const canvasViewportRef = useRef<HTMLDivElement>(null);
 
@@ -1135,6 +1155,11 @@ export const EquipmentDesigner: React.FC<EquipmentDesignerProps> = ({
                       setTool({ kind: 'draw_pipe', pipeType: 'Liquid' });
                       setPipeDraftStart(null);
                       setPipeWaypoints([]);
+                    } else if (item.category === 'INDOOR_UNIT') {
+                      setIduPickerTarget({
+                        label: item.label,
+                        typeName: item.typeName as EquipmentType,
+                      });
                     } else {
                       setTool({
                         kind: 'place_equipment',
@@ -2271,6 +2296,15 @@ export const EquipmentDesigner: React.FC<EquipmentDesignerProps> = ({
                         </svg>
                       )}
 
+                      {/* Optional Reference Drawing Image Underlay (Separate from editable CAD objects) */}
+                      {drawingMode === 'sld' && showReferenceOverlay && referenceOverlayUrl && (
+                        <img
+                          src={referenceOverlayUrl}
+                          alt="Uploaded reference drawing overlay"
+                          className="absolute left-10 top-10 max-w-[1200px] opacity-25 pointer-events-none select-none border border-dashed border-sky-400"
+                        />
+                      )}
+
                       {/* Drawn Refrigerant Pipes SVG Layer (pointer-events-none container; pointer-events-auto on pipes) */}
                       {drawingMode === 'sld' && (
                         <svg
@@ -2362,27 +2396,36 @@ export const EquipmentDesigner: React.FC<EquipmentDesignerProps> = ({
                         )}
                         {project.uom.showPipeDiameters && (() => {
                           const elb = pipe.elbowCount ? ` · ${pipe.elbowCount}E` : '';
-                          const dir = pipe.branchDirection
-                            ? ` · ${pipe.branchDirection === 'Right' ? 'R' : 'L'}`
-                            : '';
-                          const pipeTag = `ø${pipe.diameterMm}/${pipe.gasDiameterMm} · ${pipe.lengthM}m${elb}${dir}`;
+                          const ovr = pipe.manualOverride ? ' ⚠OVR' : '';
+                          const pipeTag =
+                            pipe.pipeType === 'Oil Equalising'
+                              ? `OE Ø${pipe.diameterMm}mm · ${pipe.lengthM}m`
+                              : `Ø${pipe.gasDiameterMm}/${pipe.diameterMm}mm · ${pipe.lengthM}m${elb}${ovr}`;
+                          const boxW = Math.max(108, pipeTag.length * 5.6 + 12);
                           return (
-                            <g transform={`translate(${midPt.x - 54}, ${midPt.y - 12})`}>
+                            <g transform={`translate(${midPt.x - boxW / 2}, ${midPt.y - 12})`}>
                               <rect
-                                width={108}
+                                width={boxW}
                                 height={16}
-                                rx={3}
-                                fill="#FFFFFF"
-                                stroke={isSel ? '#DC2626' : '#CBD5E1'}
+                                rx={2}
+                                fill={pipe.manualOverride ? '#FEF3C7' : '#FFFFFF'}
+                                stroke={
+                                  isSel
+                                    ? '#DC2626'
+                                    : pipe.manualOverride
+                                    ? '#D97706'
+                                    : '#0052A5'
+                                }
                                 strokeWidth={1}
                               />
                               <text
-                                x={54}
+                                x={boxW / 2}
                                 y={11}
                                 textAnchor="middle"
                                 fontSize="8.2"
                                 fontFamily="JetBrains Mono, monospace"
-                                fill="#0F172A"
+                                fontWeight={pipe.manualOverride ? '700' : '600'}
+                                fill={pipe.manualOverride ? '#92400E' : '#001B6B'}
                               >
                                 {pipeTag}
                               </text>
@@ -2644,12 +2687,16 @@ export const EquipmentDesigner: React.FC<EquipmentDesignerProps> = ({
 
                     <div className="mt-1 flex items-center justify-between text-[9.5px] text-slate-700 tabular-nums border-t border-slate-200 pt-0.5">
                       <span className="truncate font-bold text-[#001B6B]">
-                        {item.capacityKw > 0
+                        {item.category === 'REFRIGERANT_ACCESSORY'
+                          ? 'RF · Auto'
+                          : item.capacityKw > 0
                           ? `${(item.capacityKw / 3.517).toFixed(2)} TR`
                           : item.type}
                       </span>
                       <span className="text-[9px] font-mono text-slate-600">
-                        {item.pipeLengthM !== undefined
+                        {item.category === 'OUTDOOR_UNIT' && item.hp
+                          ? `${item.hp}HP`
+                          : item.pipeLengthM !== undefined && item.pipeLengthM > 0
                           ? `${item.pipeLengthM}m`
                           : item.hp
                           ? `${item.hp}HP`
@@ -2850,6 +2897,50 @@ export const EquipmentDesigner: React.FC<EquipmentDesignerProps> = ({
                   </select>
                 </div>
 
+                {/* Auto-Calculated Blue Star Table 4 Pipe Size + Optional Manual Override with Reason */}
+                <div className="p-2 rounded-[2px] bg-[#F8FAFC] border border-[#CBD5E1] space-y-1.5">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[10.5px] font-semibold text-[#001B6B]">
+                      Auto-Calculated Size (Table 4)
+                    </span>
+                    <span className="font-mono text-[10.5px] font-bold text-slate-800">
+                      {selectedPipe.calculatedGasMm && selectedPipe.calculatedLiquidMm
+                        ? `Ø${selectedPipe.calculatedGasMm}/${selectedPipe.calculatedLiquidMm}mm`
+                        : `Ø${selectedPipe.gasDiameterMm}/${selectedPipe.diameterMm}mm`}
+                    </span>
+                  </div>
+                  <label className="flex items-center gap-1.5 text-[11px] font-medium text-slate-700 cursor-pointer pt-0.5">
+                    <input
+                      type="checkbox"
+                      checked={Boolean(selectedPipe.manualOverride)}
+                      onChange={(e) => {
+                        const checked = e.target.checked;
+                        onUpdatePipe(selectedPipe.pipeId, {
+                          manualOverride: checked,
+                          overrideReason: checked
+                            ? selectedPipe.overrideReason || ''
+                            : undefined,
+                          ...(checked
+                            ? {}
+                            : selectedPipe.calculatedLiquidMm && selectedPipe.calculatedGasMm
+                            ? {
+                                diameterMm: selectedPipe.calculatedLiquidMm,
+                                gasDiameterMm: selectedPipe.calculatedGasMm,
+                              }
+                            : {}),
+                        });
+                      }}
+                      className="accent-amber-600"
+                    />
+                    Manual Pipe Size Override
+                  </label>
+                  {selectedPipe.manualOverride && (
+                    <div className="px-2 py-1 bg-amber-50 border border-amber-300 rounded-[2px] text-[10px] text-amber-900">
+                      <strong>Warning:</strong> Overriding auto-calculated Blue Star Table 4 diameter. Record engineering justification below.
+                    </div>
+                  )}
+                </div>
+
                 <div className="grid grid-cols-2 gap-2">
                   <div>
                     <label className="block text-[11px] text-slate-500 mb-1">
@@ -2858,26 +2949,55 @@ export const EquipmentDesigner: React.FC<EquipmentDesignerProps> = ({
                     <input
                       type="number"
                       step="0.1"
+                      disabled={!selectedPipe.manualOverride}
                       value={selectedPipe.diameterMm}
                       onChange={(e) =>
-                        onUpdatePipe(selectedPipe.pipeId, { diameterMm: Number(e.target.value) })
+                        onUpdatePipe(selectedPipe.pipeId, {
+                          diameterMm: Number(e.target.value),
+                          manualOverride: true,
+                        })
                       }
-                      className="w-full border border-slate-200 rounded px-2 py-1 font-mono"
+                      className={`w-full border border-slate-200 rounded px-2 py-1 font-mono ${
+                        selectedPipe.manualOverride ? 'bg-amber-50/60 border-amber-400' : 'bg-slate-100 text-slate-600'
+                      }`}
                     />
                   </div>
                   <div>
-                    <label className="block text-[11px] text-slate-500 mb-1">Gas Dia (mm)</label>
+                    <label className="block text-[11px] text-slate-500 mb-1">Gas / Suction (mm)</label>
                     <input
                       type="number"
                       step="0.1"
+                      disabled={!selectedPipe.manualOverride}
                       value={selectedPipe.gasDiameterMm}
                       onChange={(e) =>
-                        onUpdatePipe(selectedPipe.pipeId, { gasDiameterMm: Number(e.target.value) })
+                        onUpdatePipe(selectedPipe.pipeId, {
+                          gasDiameterMm: Number(e.target.value),
+                          manualOverride: true,
+                        })
                       }
-                      className="w-full border border-slate-200 rounded px-2 py-1 font-mono"
+                      className={`w-full border border-slate-200 rounded px-2 py-1 font-mono ${
+                        selectedPipe.manualOverride ? 'bg-amber-50/60 border-amber-400' : 'bg-slate-100 text-slate-600'
+                      }`}
                     />
                   </div>
                 </div>
+
+                {selectedPipe.manualOverride && (
+                  <div>
+                    <label className="block text-[11px] text-amber-900 font-semibold mb-1">
+                      Override Reason (Recorded)
+                    </label>
+                    <input
+                      type="text"
+                      value={selectedPipe.overrideReason || ''}
+                      onChange={(e) =>
+                        onUpdatePipe(selectedPipe.pipeId, { overrideReason: e.target.value })
+                      }
+                      placeholder="e.g. Existing riser shaft sleeve size"
+                      className="w-full border border-amber-400 bg-amber-50/40 rounded px-2 py-1"
+                    />
+                  </div>
+                )}
 
                 <div className="grid grid-cols-2 gap-2">
                   <div>
@@ -3518,6 +3638,11 @@ export const EquipmentDesigner: React.FC<EquipmentDesignerProps> = ({
                   </select>
                 </div>
 
+                {pendingPlacement.category === 'REFRIGERANT_ACCESSORY' ? (
+                  <div className="p-2.5 bg-blue-50 border border-blue-200 rounded-[2px] text-[11px] text-[#001B6B]">
+                    <strong>Automatic Refnet Sizing:</strong> Do not enter TR manually. Model number will auto-update strictly from Blue Star Refnet standards once connected downstream IDUs are placed.
+                  </div>
+                ) : (
                 <div className="grid grid-cols-2 gap-3">
                   <div>
                     <label className="block font-semibold text-slate-700 mb-1">
@@ -3565,6 +3690,7 @@ export const EquipmentDesigner: React.FC<EquipmentDesignerProps> = ({
                     </div>
                   </div>
                 </div>
+                )}
 
                 <div className="grid grid-cols-2 gap-3">
                   <div>
@@ -3865,6 +3991,91 @@ export const EquipmentDesigner: React.FC<EquipmentDesignerProps> = ({
             </div>
           </form>
         </div>
+      )}
+
+      {/* Catalog-Validated IDU Selection Modal */}
+      {iduPickerTarget && (
+        <IduSelectionModal
+          initialCategoryLabel={iduPickerTarget.label}
+          initialTypeName={iduPickerTarget.typeName}
+          catalog={effectiveCatalog}
+          defaultFloor={defaultFloor}
+          defaultRoom={defaultRoom}
+          defaultPipeLengthM={project.details.defaultPipeLengthM ?? 12}
+          floors={floors}
+          upstreamNodes={project.equipment
+            .filter(
+              (eq) =>
+                eq.systemId === activeSystemId &&
+                (eq.category === 'OUTDOOR_UNIT' || eq.category === 'REFRIGERANT_ACCESSORY')
+            )
+            .map((eq) => ({
+              equipmentId: eq.equipmentId,
+              modelNumber: eq.modelNumber,
+              floor: eq.floor,
+            }))}
+          onPlace={({ model, quantity, floor, room, pipeLengthM, elevationM, connectFromEquipmentId }) => {
+            setDefaultFloor(floor);
+            setDefaultRoom(room);
+            const existingIdus = project.equipment.filter(
+              (eq) => eq.systemId === activeSystemId && eq.category === 'INDOOR_UNIT'
+            );
+            const baseCount = existingIdus.length;
+            for (let i = 0; i < quantity; i++) {
+              const col = (baseCount + i) % 5;
+              const row = Math.floor((baseCount + i) / 5);
+              onPlaceEquipmentAt(
+                model.modelNumber,
+                model.type,
+                activeSystemId,
+                floor,
+                quantity > 1 ? `${room} #${i + 1}` : room,
+                160 + col * 165,
+                310 + row * 165,
+                drawingMode,
+                {
+                  capacityKwOverride: model.capacityKw,
+                  pipeLengthM,
+                  elevationM,
+                  connectFromEquipmentId,
+                }
+              );
+            }
+            setIduPickerTarget(null);
+            setTool({ kind: 'select' });
+          }}
+          onClose={() => setIduPickerTarget(null)}
+        />
+      )}
+
+      {/* Bottom-Docked AutoCAD Command-Bar AI Drawing Assistant */}
+      {onExecuteAiActions && (
+        <AiCommandBar
+          drawingState={buildAiDrawingState(project, summary, selectedSystemId)}
+          catalogSummary={effectiveCatalog
+            .map(
+              (c) =>
+                `${c.modelNumber} | ${c.category} | ${c.type}${
+                  c.dischargeType ? ` | ${c.dischargeType}` : ''
+                }${c.hp ? ` | ${c.hp}HP` : ''}${
+                  c.capacityKw > 0 ? ` | ${(c.capacityKw / 3.517).toFixed(2)}TR/${c.capacityKw}kW` : ''
+                }`
+            )
+            .join('\n')}
+          standardsSummary={`Table 4 First Branch Ranges: ${(
+            standards?.firstBranchIduPiping || []
+          )
+            .map((r) => `${r.minCapacityKw}-${r.maxCapacityKw}kW -> S:${r.suctionDiaMm}/L:${r.liquidDiaMm}mm`)
+            .join('; ')}`}
+          referenceOverlayUrl={referenceOverlayUrl}
+          showReferenceOverlay={showReferenceOverlay}
+          onSetReferenceOverlay={(url) => {
+            setReferenceOverlayUrl(url);
+            if (url) setShowReferenceOverlay(false);
+          }}
+          onToggleReferenceOverlay={() => setShowReferenceOverlay((v) => !v)}
+          onExecuteActions={onExecuteAiActions}
+        />
       )}
     </div>
   );

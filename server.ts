@@ -2,6 +2,7 @@ import express from 'express';
 import dotenv from 'dotenv';
 import fs from 'fs';
 import path from 'path';
+import { GoogleGenAI, Type } from '@google/genai';
 import { createServer as createViteServer } from 'vite';
 import { requireAuth, type AuthRequest } from './src/middleware/auth.ts';
 import {
@@ -376,6 +377,305 @@ app.post('/api/projects/:projectKey/files', requireAuth, async (req: AuthRequest
   } catch (error) {
     const message = error instanceof Error ? error.message : 'Failed to record file export';
     res.status(500).json({ error: message });
+  }
+});
+
+// =========================================================================
+// Server-Side Gemini AI Drawing Assistant Routes (NEVER exposes API key)
+// =========================================================================
+const AI_MODEL_NAME = 'gemini-4-hydrogen';
+const ALLOWED_IMAGE_MIMES = new Set(['image/png', 'image/jpeg', 'image/webp', 'image/gif']);
+const MAX_IMAGE_BASE64_CHARS = 6_500_000;
+
+function getGeminiClient(): GoogleGenAI | null {
+  const apiKey = process.env.GEMINI_API_KEY?.trim();
+  if (!apiKey) return null;
+  return new GoogleGenAI({
+    apiKey,
+    httpOptions: {
+      headers: { 'User-Agent': 'aistudio-build' },
+    },
+  });
+}
+
+const aiActionItemSchema = {
+  type: Type.OBJECT,
+  properties: {
+    type: {
+      type: Type.STRING,
+      description:
+        'One of: addEquipment, updateEquipment, deleteEquipment, moveEquipment, addPipe, connectEquipment, addRefnet, updatePipeSize, calculateSystem, validateDrawing, getDrawingState',
+    },
+    equipmentId: { type: Type.STRING },
+    category: {
+      type: Type.STRING,
+      description: 'INDOOR_UNIT, OUTDOOR_UNIT, REFRIGERANT_ACCESSORY, or OTHER_EQUIPMENT',
+    },
+    equipmentType: { type: Type.STRING },
+    modelNumber: { type: Type.STRING },
+    requiredTr: { type: Type.NUMBER },
+    quantity: { type: Type.NUMBER },
+    systemId: { type: Type.STRING },
+    floor: { type: Type.STRING },
+    room: { type: Type.STRING },
+    sldX: { type: Type.NUMBER },
+    sldY: { type: Type.NUMBER },
+    pipeLengthM: { type: Type.NUMBER },
+    elevationM: { type: Type.NUMBER },
+    fromEquipmentId: { type: Type.STRING },
+    toEquipmentId: { type: Type.STRING },
+    toEquipmentIds: { type: Type.ARRAY, items: { type: Type.STRING } },
+    pipeId: { type: Type.STRING },
+    pipeType: { type: Type.STRING },
+    liquidDiaMm: { type: Type.NUMBER },
+    gasDiaMm: { type: Type.NUMBER },
+    manualOverride: { type: Type.BOOLEAN },
+    overrideReason: { type: Type.STRING },
+    elbowCount: { type: Type.NUMBER },
+    isOutdoorHeader: { type: Type.BOOLEAN },
+  },
+  required: ['type'],
+};
+
+function formatGeminiError(error: unknown): { status: number; message: string } {
+  const raw = error instanceof Error ? error.message : String(error || 'AI request failed');
+  const lower = raw.toLowerCase();
+  if (lower.includes('api_key_invalid') || lower.includes('api key not valid')) {
+    return {
+      status: 401,
+      message: 'Invalid GEMINI_API_KEY configured on the server. Update GEMINI_API_KEY in Settings > Secrets.',
+    };
+  }
+  if (lower.includes('429') || lower.includes('quota') || lower.includes('rate limit')) {
+    return {
+      status: 429,
+      message: 'Gemini API rate limit or quota exceeded. Please wait briefly and try again.',
+    };
+  }
+  if (lower.includes('404') || lower.includes('not found')) {
+    return {
+      status: 502,
+      message: `Gemini model "${AI_MODEL_NAME}" returned an error: ${raw}`,
+    };
+  }
+  return { status: 502, message: `Gemini AI request failed: ${raw}` };
+}
+
+app.post('/api/ai/command', async (req, res) => {
+  try {
+    const { prompt, drawingState, catalogSummary, standardsSummary, history } = (req.body || {}) as {
+      prompt?: unknown;
+      drawingState?: unknown;
+      catalogSummary?: unknown;
+      standardsSummary?: unknown;
+      history?: unknown;
+    };
+
+    const cleanPrompt = typeof prompt === 'string' ? prompt.trim() : '';
+    if (!cleanPrompt || cleanPrompt.length > 4000) {
+      res.status(400).json({ error: 'Prompt must be a non-empty string (max 4000 characters).' });
+      return;
+    }
+
+    const ai = getGeminiClient();
+    if (!ai) {
+      res.status(503).json({
+        error:
+          'GEMINI_API_KEY is not configured on the server. Add GEMINI_API_KEY in Settings > Secrets to enable the real AI Drawing Assistant.',
+      });
+      return;
+    }
+
+    const systemInstruction = `You are the Blue Star VRF CAD Drawing Assistant embedded inside an engineering SLD application.
+CRITICAL ENGINEERING RULES:
+1. ONLY use model numbers and capacities explicitly present in the provided Blue Star catalogSummary. NEVER invent model numbers, capacities, pipe diameters, or refnets.
+2. NEVER mix Top Discharge and Side Discharge ODUs inside the same system. Respect the active system dischargeType.
+3. Maximum 4 ODUs per VRF system.
+4. For pipe sizing and Refnets, DO NOT guess diameters manually — use "connectEquipment" / "addPipe" / "addRefnet" / "calculateSystem" so the deterministic Blue Star Table 4 and Refnet standards engine computes sizes automatically.
+5. Only use "updatePipeSize" with manualOverride=true if the user explicitly requests overriding a specific pipe diameter and states a reason.
+6. Set requiresConfirmation=true for any destructive operation such as "deleteEquipment" or large modifications.
+7. If a requested IDU capacity/model is missing from catalogSummary, report it clearly in warnings/uncertainties and DO NOT substitute an unrelated model.
+8. Return structured JSON actions strictly using the schema.`;
+
+    const contextPayload = JSON.stringify({
+      userCommand: cleanPrompt,
+      drawingState: drawingState || {},
+      catalogSummary: typeof catalogSummary === 'string' ? catalogSummary.slice(0, 8000) : '',
+      standardsSummary: typeof standardsSummary === 'string' ? standardsSummary.slice(0, 4000) : '',
+      recentHistory: Array.isArray(history) ? history.slice(-6) : [],
+    });
+
+    const response = await ai.models.generateContent({
+      model: AI_MODEL_NAME,
+      contents: contextPayload,
+      config: {
+        systemInstruction,
+        responseMimeType: 'application/json',
+        responseSchema: {
+          type: Type.OBJECT,
+          properties: {
+            assistantMessage: { type: Type.STRING },
+            requiresConfirmation: { type: Type.BOOLEAN },
+            confirmationPrompt: { type: Type.STRING },
+            uncertainties: { type: Type.ARRAY, items: { type: Type.STRING } },
+            warnings: { type: Type.ARRAY, items: { type: Type.STRING } },
+            actions: { type: Type.ARRAY, items: aiActionItemSchema },
+          },
+          required: ['assistantMessage', 'requiresConfirmation', 'actions'],
+        },
+      },
+    });
+
+    const text = response.text;
+    if (!text) {
+      res.status(502).json({ error: 'Gemini returned an empty response.' });
+      return;
+    }
+
+    const parsed = JSON.parse(text) as Record<string, unknown>;
+    res.json(parsed);
+  } catch (error) {
+    const formatted = formatGeminiError(error);
+    res.status(formatted.status).json({ error: formatted.message });
+  }
+});
+
+app.post('/api/ai/analyze-image', async (req, res) => {
+  try {
+    const { prompt, imageBase64, mimeType, drawingState, catalogSummary } = (req.body || {}) as {
+      prompt?: unknown;
+      imageBase64?: unknown;
+      mimeType?: unknown;
+      drawingState?: unknown;
+      catalogSummary?: unknown;
+    };
+
+    const cleanMime = typeof mimeType === 'string' ? mimeType.trim().toLowerCase() : '';
+    const cleanBase64 = typeof imageBase64 === 'string' ? imageBase64.trim() : '';
+    const cleanPrompt =
+      typeof prompt === 'string' && prompt.trim()
+        ? prompt.trim().slice(0, 2000)
+        : 'Analyze this VRF HVAC diagram and extract editable CAD objects.';
+
+    if (!ALLOWED_IMAGE_MIMES.has(cleanMime)) {
+      res.status(400).json({
+        error: 'Unsupported image MIME type. Allowed: image/png, image/jpeg, image/webp, image/gif.',
+      });
+      return;
+    }
+    if (!cleanBase64 || cleanBase64.length > MAX_IMAGE_BASE64_CHARS) {
+      res.status(400).json({
+        error: 'Missing or oversized image payload (max ~4.5 MB image).',
+      });
+      return;
+    }
+
+    const ai = getGeminiClient();
+    if (!ai) {
+      res.status(503).json({
+        error:
+          'GEMINI_API_KEY is not configured on the server. Add GEMINI_API_KEY in Settings > Secrets to enable real Image-to-SLD analysis.',
+      });
+      return;
+    }
+
+    const systemInstruction = `You are a senior Blue Star VRF HVAC engineer analyzing a drawing image (hand sketch, SLD diagram, or CAD screenshot).
+Your task:
+1. Identify visible Outdoor Units (ODU), Indoor Units (IDU) with quantities/categories, Refnet branch joints, piping routes, and clearly legible labels/TR/model numbers.
+2. NEVER invent unreadable TR capacities, hidden pipes, or non-catalog model numbers.
+3. Explicitly list every illegible, ambiguous, or missing item inside "unclearItems".
+4. Propose editable structured CAD actions ("addEquipment", "connectEquipment", "calculateSystem", "validateDrawing") strictly referencing verified models in catalogSummary whenever readable/matched. Use "connectEquipment" to create clean orthogonal blue double-line trunks with Refnets!
+5. Always set requiresConfirmation=true because the engineer must review and confirm before generating editable CAD objects.`;
+
+    const response = await ai.models.generateContent({
+      model: AI_MODEL_NAME,
+      contents: [
+        {
+          inlineData: {
+            mimeType: cleanMime,
+            data: cleanBase64,
+          },
+        },
+        JSON.stringify({
+          userRequest: cleanPrompt,
+          drawingState: drawingState || {},
+          catalogSummary: typeof catalogSummary === 'string' ? catalogSummary.slice(0, 8000) : '',
+        }),
+      ],
+      config: {
+        systemInstruction,
+        responseMimeType: 'application/json',
+        responseSchema: {
+          type: Type.OBJECT,
+          properties: {
+            summary: { type: Type.STRING },
+            requiresConfirmation: { type: Type.BOOLEAN },
+            detectedOdus: {
+              type: Type.ARRAY,
+              items: {
+                type: Type.OBJECT,
+                properties: {
+                  model: { type: Type.STRING },
+                  hp: { type: Type.NUMBER },
+                  count: { type: Type.NUMBER },
+                  notes: { type: Type.STRING },
+                },
+              },
+            },
+            detectedIdus: {
+              type: Type.ARRAY,
+              items: {
+                type: Type.OBJECT,
+                properties: {
+                  category: { type: Type.STRING },
+                  model: { type: Type.STRING },
+                  tr: { type: Type.NUMBER },
+                  qty: { type: Type.NUMBER },
+                  notes: { type: Type.STRING },
+                },
+              },
+            },
+            detectedRefnets: {
+              type: Type.ARRAY,
+              items: {
+                type: Type.OBJECT,
+                properties: {
+                  count: { type: Type.NUMBER },
+                  notes: { type: Type.STRING },
+                },
+              },
+            },
+            detectedPipes: {
+              type: Type.ARRAY,
+              items: {
+                type: Type.OBJECT,
+                properties: {
+                  from: { type: Type.STRING },
+                  to: { type: Type.STRING },
+                  notes: { type: Type.STRING },
+                },
+              },
+            },
+            unclearItems: { type: Type.ARRAY, items: { type: Type.STRING } },
+            warnings: { type: Type.ARRAY, items: { type: Type.STRING } },
+            actions: { type: Type.ARRAY, items: aiActionItemSchema },
+          },
+          required: ['summary', 'requiresConfirmation', 'unclearItems', 'actions'],
+        },
+      },
+    });
+
+    const text = response.text;
+    if (!text) {
+      res.status(502).json({ error: 'Gemini returned an empty response while analyzing the image.' });
+      return;
+    }
+
+    const parsed = JSON.parse(text) as Record<string, unknown>;
+    res.json({ ...parsed, requiresConfirmation: true });
+  } catch (error) {
+    const formatted = formatGeminiError(error);
+    res.status(formatted.status).json({ error: formatted.message });
   }
 });
 

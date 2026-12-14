@@ -1163,6 +1163,82 @@ export function calculatePipeDiametersForCapacity(
   };
 }
 
+/**
+ * Maps toolbar category labels (e.g., "1-Way", "TFA", "4-Way") to verified catalog EquipmentType strings.
+ */
+export function matchIduCategoryType(catalogType: string, requestedCategory: string): boolean {
+  const c = catalogType.trim().toLowerCase();
+  const r = requestedCategory.trim().toLowerCase();
+  if (!r || r === 'all') return true;
+  if (c === r) return true;
+  if ((r === '1-way' || r === '1-way cassette') && c === '1-way cassette') return true;
+  if ((r === '2-way' || r === '2-way cassette') && c === '2-way cassette') return true;
+  if ((r === '4-way' || r === '4-way cassette') && c === '4-way cassette') return true;
+  if (r === 'compact' && c === 'compact') return true;
+  if (
+    (r === 'concealed ductable' || r === 'ductable') &&
+    (c === 'concealed ductable' || c === 'ductable')
+  ) {
+    return true;
+  }
+  if ((r === 'tfa' || r === 'fresh air unit') && c === 'fresh air unit') return true;
+  if (r === 'dfm' && c === 'dfm') return true;
+  if (r === 'hrv' && c === 'hrv') return true;
+  if (r === 'vsd' && c === 'vsd') return true;
+  if (r === 'vfm' && c === 'vfm') return true;
+  if (r === 'high wall' && c === 'high wall') return true;
+  return false;
+}
+
+export interface IduSearchResult {
+  matches: CatalogItem[];
+  availableInCategory: CatalogItem[];
+  unavailableMessage: string | null;
+}
+
+export const UNAVAILABLE_IDU_MESSAGE =
+  'Selected IDU capacity/model is not available in the Blue Star catalogue. Please select an available model.';
+
+/**
+ * Strictly searches verified Blue Star INDOOR_UNIT catalog items by category, optional model filter,
+ * and optional required TR capacity (within toleranceTr). NEVER fabricates models or substitutes
+ * unrelated capacities.
+ */
+export function findMatchingIduModels(
+  requestedCategory: string,
+  requiredTr: number | null,
+  modelFilter = '',
+  catalog: CatalogItem[] = VRF_CATALOG,
+  toleranceTr = 0.08
+): IduSearchResult {
+  const allIdus = catalog.filter((item) => item.category === 'INDOOR_UNIT' && item.approved);
+  const availableInCategory = allIdus
+    .filter((item) => matchIduCategoryType(item.type, requestedCategory))
+    .sort((a, b) => a.capacityKw - b.capacityKw);
+
+  const modelTrim = modelFilter.trim().toLowerCase();
+  const hasTrFilter = requiredTr !== null && Number.isFinite(requiredTr) && requiredTr > 0;
+
+  let candidates = availableInCategory;
+  if (modelTrim) {
+    candidates = candidates.filter((item) =>
+      item.modelNumber.toLowerCase().includes(modelTrim)
+    );
+  }
+  if (hasTrFilter) {
+    candidates = candidates.filter((item) => {
+      const itemTr = item.capacityKw / 3.517;
+      return Math.abs(itemTr - (requiredTr as number)) <= toleranceTr;
+    });
+  }
+
+  return {
+    matches: candidates,
+    availableInCategory,
+    unavailableMessage: candidates.length === 0 ? UNAVAILABLE_IDU_MESSAGE : null,
+  };
+}
+
 export function formatCapacity(capacityKw: number, unit: 'KW' | 'TR'): string {
   if (capacityKw <= 0) return '—';
   if (unit === 'TR') {

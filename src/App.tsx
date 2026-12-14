@@ -72,6 +72,11 @@ import {
   VrfProject,
 } from './types/vrf';
 import {
+  executeAiActions,
+  type AiAction,
+  type AiExecutionResult,
+} from './utils/aiDrawingExecutor';
+import {
   autoBalanceSystemOdus,
   recalculateProjectEngineering,
   runProjectVerification,
@@ -1594,10 +1599,59 @@ export default function App() {
     notify(label);
   };
 
-  const handleCreateProjectFromWizard = (details: ProjectDetails) => {
+  const handleCreateProjectFromWizard = (
+    details: ProjectDetails,
+    selectedOdu?: CatalogItem
+  ) => {
     const blank = createBlankProject();
     const nowIso = new Date().toISOString();
-    const nextProject: VrfProject = {
+    const initialEquipment: EquipmentItem[] = [];
+    const initialRequirements: VrfProject['requirements'] = [];
+    let autoOduRecordId: string | null = null;
+
+    if (selectedOdu) {
+      autoOduRecordId = `rec-odu-start-${Date.now()}`;
+      const startOdu: EquipmentItem = {
+        recordId: autoOduRecordId,
+        equipmentId: 'ODU-101',
+        category: 'OUTDOOR_UNIT',
+        type: selectedOdu.type,
+        modelNumber: selectedOdu.modelNumber,
+        manufacturer: selectedOdu.manufacturer,
+        capacityKw: selectedOdu.capacityKw,
+        heatingCapacityKw: selectedOdu.heatingCapacityKw,
+        hp: selectedOdu.hp,
+        quantity: 1,
+        floor: 'Terrace / Roof',
+        room: 'ODU Deck',
+        systemId: 'SYS-1',
+        inDesign: true,
+        inSld: true,
+        inFloorLayout: false,
+        connected: true,
+        sldX: 160,
+        sldY: 110,
+        floorX: 120,
+        floorY: 110,
+        pipeLengthM: 0,
+        elevationM: 0,
+        notes: `Auto-placed ${details.dischargeType} starting ODU (${selectedOdu.hp ?? '?'} HP) from New Project wizard.`,
+      };
+      initialEquipment.push(startOdu);
+      initialRequirements.push({
+        id: `req-${autoOduRecordId}`,
+        category: 'OUTDOOR_UNIT',
+        type: selectedOdu.type,
+        preferredModel: selectedOdu.modelNumber,
+        requiredCapacityKw: selectedOdu.capacityKw,
+        floor: startOdu.floor,
+        room: startOdu.room,
+        systemId: 'SYS-1',
+        requiredQty: 1,
+      });
+    }
+
+    const assembled: VrfProject = {
       ...blank,
       lastSavedAt: nowIso,
       lastOpenedAt: nowIso,
@@ -1608,10 +1662,21 @@ export default function App() {
         dischargeType: details.dischargeType,
         systemMode: details.designCondition.systemType,
       })),
+      equipment: initialEquipment,
+      requirements: initialRequirements,
     };
+
+    const nextProject = recalculateProjectEngineering(
+      assembled,
+      'ALL',
+      catalog,
+      standards.firstBranchIduPiping,
+      standards.refnetStandards
+    );
+
     setProject(nextProject);
     setSelectedSystemId('SYS-1');
-    setHighlightedRecordId(null);
+    setHighlightedRecordId(autoOduRecordId);
     setPastHistory([]);
     setFutureHistory([]);
     setDesignerSubView('sld');
@@ -1623,8 +1688,37 @@ export default function App() {
     setNewProjectDischarge(null);
     setIsDirty(false);
     void saveProjectToCloud(nextProject, true);
-    notify(`Created "${details.projectName}" (${details.dischargeType}).`);
+    notify(
+      selectedOdu
+        ? `Created "${details.projectName}" with ODU-101 (${selectedOdu.modelNumber} · ${selectedOdu.hp ?? '?'} HP) placed on canvas.`
+        : `Created "${details.projectName}" (${details.dischargeType}).`
+    );
   };
+
+  const handleExecuteAiActions = useCallback(
+    (actions: AiAction[]): AiExecutionResult => {
+      const result = executeAiActions(
+        project,
+        actions,
+        catalog,
+        standards,
+        selectedSystemId
+      );
+      if (result.changed) {
+        updateProject(() => result.project, true);
+        notify(
+          result.logs[0] ||
+            `AI Drawing Assistant updated drawing (${result.createdIds.length || actions.length} item(s)).`
+        );
+      } else if (result.errors.length > 0) {
+        notify(`AI validation error: ${result.errors[0]}`);
+      } else if (result.logs.length > 0) {
+        notify(result.logs[0]);
+      }
+      return result;
+    },
+    [project, catalog, standards, selectedSystemId, updateProject, notify]
+  );
 
   const handleOpenProjectByKey = useCallback(
     async (projectKey: string) => {
@@ -3175,6 +3269,7 @@ export default function App() {
               )
             }
             onOpenCapacitySelection={() => setShowCapacitySelectionModal(true)}
+            onExecuteAiActions={handleExecuteAiActions}
           />
         )}
 
@@ -3343,9 +3438,12 @@ export default function App() {
             setShowNewOduModal(false);
             setShowNewDetailsModal(true);
           }}
-          onNext={(chosen) => {
+          onNext={(chosen, chosenOdu) => {
             const baseDetails = pendingNewProjectDetails || newProjectDefaultDetails;
-            handleCreateProjectFromWizard({ ...baseDetails, dischargeType: chosen });
+            handleCreateProjectFromWizard(
+              { ...baseDetails, dischargeType: chosen },
+              chosenOdu
+            );
           }}
           onClose={() => {
             setShowNewOduModal(false);

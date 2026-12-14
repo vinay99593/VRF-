@@ -167,6 +167,10 @@ export interface RefrigerantPipe {
   elbowCount?: number;
   branchDirection?: 'Right' | 'Left';
   insulationSpec: string;
+  /** True when an engineer manually overrides the auto-calculated Table 4 diameter */
+  manualOverride?: boolean;
+  /** Required engineering justification when manualOverride is enabled */
+  overrideReason?: string;
   waypoints: { x: number; y: number }[];
 }
 

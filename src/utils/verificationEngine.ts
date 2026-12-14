@@ -157,6 +157,13 @@ export function recalculateProjectEngineering(
         calculatedGasMm: undefined,
       };
     }
+    if (pipe.manualOverride) {
+      return {
+        ...pipe,
+        calculatedLiquidMm: calc.liquidMm,
+        calculatedGasMm: calc.gasMm,
+      };
+    }
     return {
       ...pipe,
       diameterMm: calc.liquidMm,
@@ -970,6 +977,31 @@ export function runProjectVerification(
         recordId: toItem.recordId,
         problemDescription: `Pipe ${pipe.pipeId} connects IDU ${fromItem.equipmentId} directly to IDU ${toItem.equipmentId} without a Refnet branch joint.`,
         correctionAction: `Insert a Refnet/Y-Branch joint between indoor units.`,
+        targetView: 'sld',
+      });
+    }
+  }
+
+  // Flag pipes with manual diameter overrides so engineers always see overrides & reasons
+  for (const pipe of pipes) {
+    if (pipe.manualOverride) {
+      const sysNum = systemMap.get(pipe.systemId)?.systemNumber ?? '?';
+      const calcLabel =
+        pipe.calculatedLiquidMm && pipe.calculatedGasMm
+          ? `Ø${pipe.calculatedGasMm}/${pipe.calculatedLiquidMm}mm`
+          : 'uncalculated';
+      const reason = pipe.overrideReason?.trim()
+        ? `Reason: ${pipe.overrideReason.trim()}`
+        : 'No override reason recorded.';
+      issues.push({
+        id: `issue-override-${pipe.pipeId}`,
+        severity: 'WARNING',
+        issueType: 'PIPING_LIMIT',
+        title: `Manual Pipe Override: ${pipe.pipeId}`,
+        systemId: pipe.systemId,
+        systemLabel: `System ${sysNum}`,
+        problemDescription: `Pipe ${pipe.pipeId} (${pipe.fromEquipmentId} → ${pipe.toEquipmentId}) manually set to Ø${pipe.gasDiameterMm}/${pipe.diameterMm}mm vs auto-calculated ${calcLabel}. ${reason}`,
+        correctionAction: `Verify engineering justification or disable Manual Override to restore Blue Star Table 4 size.`,
         targetView: 'sld',
       });
     }
