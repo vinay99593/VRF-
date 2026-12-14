@@ -384,7 +384,7 @@ app.post('/api/projects/:projectKey/files', requireAuth, async (req: AuthRequest
 // Server-Side Gemini AI Drawing Assistant Routes (NEVER exposes API key)
 // =========================================================================
 const AI_MODEL_NAME = 'gemini-4-hydrogen';
-const ALLOWED_IMAGE_MIMES = new Set(['image/png', 'image/jpeg', 'image/webp', 'image/gif']);
+const ALLOWED_IMAGE_MIMES = new Set(['image/png', 'image/jpeg', 'image/webp']);
 const MAX_IMAGE_BASE64_CHARS = 6_500_000;
 
 function getGeminiClient(): GoogleGenAI | null {
@@ -550,16 +550,17 @@ app.post('/api/ai/analyze-image', async (req, res) => {
       catalogSummary?: unknown;
     };
 
-    const cleanMime = typeof mimeType === 'string' ? mimeType.trim().toLowerCase() : '';
+    const rawMime = typeof mimeType === 'string' ? mimeType.trim().toLowerCase() : '';
+    const cleanMime = rawMime === 'image/jpg' ? 'image/jpeg' : rawMime;
     const cleanBase64 = typeof imageBase64 === 'string' ? imageBase64.trim() : '';
     const cleanPrompt =
       typeof prompt === 'string' && prompt.trim()
         ? prompt.trim().slice(0, 2000)
-        : 'Analyze this VRF HVAC diagram and extract editable CAD objects.';
+        : 'Analyse this reference image and create an editable VRF SLD drawing.';
 
     if (!ALLOWED_IMAGE_MIMES.has(cleanMime)) {
       res.status(400).json({
-        error: 'Unsupported image MIME type. Allowed: image/png, image/jpeg, image/webp, image/gif.',
+        error: 'Unsupported image MIME type. Allowed: PNG, JPG, JPEG, WEBP.',
       });
       return;
     }
@@ -579,13 +580,20 @@ app.post('/api/ai/analyze-image', async (req, res) => {
       return;
     }
 
-    const systemInstruction = `You are a senior Blue Star VRF HVAC engineer analyzing a drawing image (hand sketch, SLD diagram, or CAD screenshot).
+    const systemInstruction = `You are a senior Blue Star VRF HVAC engineer analyzing a reference drawing image (hand sketch, SLD diagram, or CAD screenshot) attached in chat.
 Your task:
-1. Identify visible Outdoor Units (ODU), Indoor Units (IDU) with quantities/categories, Refnet branch joints, piping routes, and clearly legible labels/TR/model numbers.
+1. Identify all visible:
+   - Outdoor Units (ODU): model, HP, dischargeType ("Top Discharge" or "Side Discharge" if visible), count, notes.
+   - Indoor Units (IDU): category, model, TR capacity, qty, notes.
+   - Equipment quantities and TR capacities.
+   - Refrigerant piping & equipment connections: from, to, diameter (if labeled), lengthM (if labeled), notes.
+   - Refnet positions: count, position description (e.g., "after ODU-101 main riser"), notes.
+   - Labels and dimensions clearly visible on the drawing (put in detectedLabels and detectedDimensions).
 2. NEVER invent unreadable TR capacities, hidden pipes, or non-catalog model numbers.
-3. Explicitly list every illegible, ambiguous, or missing item inside "unclearItems".
-4. Propose editable structured CAD actions ("addEquipment", "connectEquipment", "calculateSystem", "validateDrawing") strictly referencing verified models in catalogSummary whenever readable/matched. Use "connectEquipment" to create clean orthogonal blue double-line trunks with Refnets!
-5. Always set requiresConfirmation=true because the engineer must review and confirm before generating editable CAD objects.`;
+3. Explicitly list every illegible, ambiguous, or missing item inside "unclearItems" so the engineer can confirm or edit it before generation.
+4. Set a clear, concise "confirmationPrompt" asking the engineer to confirm or edit the detected details before generating editable objects on the canvas.
+5. Propose editable structured CAD actions ("addEquipment", "connectEquipment", "calculateSystem", "validateDrawing") strictly referencing verified models in catalogSummary whenever readable/matched. Use "connectEquipment" to build clean orthogonal refrigerant piping with auto-sized Refnets.
+6. Always set requiresConfirmation=true — never assume immediate generation.`;
 
     const response = await ai.models.generateContent({
       model: AI_MODEL_NAME,
@@ -609,6 +617,7 @@ Your task:
           type: Type.OBJECT,
           properties: {
             summary: { type: Type.STRING },
+            confirmationPrompt: { type: Type.STRING },
             requiresConfirmation: { type: Type.BOOLEAN },
             detectedOdus: {
               type: Type.ARRAY,
@@ -617,6 +626,7 @@ Your task:
                 properties: {
                   model: { type: Type.STRING },
                   hp: { type: Type.NUMBER },
+                  dischargeType: { type: Type.STRING },
                   count: { type: Type.NUMBER },
                   notes: { type: Type.STRING },
                 },
@@ -641,6 +651,7 @@ Your task:
                 type: Type.OBJECT,
                 properties: {
                   count: { type: Type.NUMBER },
+                  position: { type: Type.STRING },
                   notes: { type: Type.STRING },
                 },
               },
@@ -652,15 +663,19 @@ Your task:
                 properties: {
                   from: { type: Type.STRING },
                   to: { type: Type.STRING },
+                  diameter: { type: Type.STRING },
+                  lengthM: { type: Type.NUMBER },
                   notes: { type: Type.STRING },
                 },
               },
             },
+            detectedLabels: { type: Type.ARRAY, items: { type: Type.STRING } },
+            detectedDimensions: { type: Type.ARRAY, items: { type: Type.STRING } },
             unclearItems: { type: Type.ARRAY, items: { type: Type.STRING } },
             warnings: { type: Type.ARRAY, items: { type: Type.STRING } },
             actions: { type: Type.ARRAY, items: aiActionItemSchema },
           },
-          required: ['summary', 'requiresConfirmation', 'unclearItems', 'actions'],
+          required: ['summary', 'confirmationPrompt', 'requiresConfirmation', 'unclearItems', 'actions'],
         },
       },
     });

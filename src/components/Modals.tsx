@@ -3067,42 +3067,53 @@ export const UserManualModal: React.FC<{ onClose: () => void }> = ({ onClose }) 
 );
 
 
-/* 11. Dedicated Outdoor Unit Selection Modal (Top Discharge vs Side Discharge) */
+/* 11. Dedicated Outdoor Unit Selection Modal (Top Discharge vs Side Discharge + ODU Model) */
 export const DischargeSelectionModal: React.FC<{
   currentDischarge: 'Top Discharge' | 'Side Discharge';
   catalog: CatalogItem[];
-  onSelect: (dischargeType: 'Top Discharge' | 'Side Discharge') => void;
+  onSelect: (
+    dischargeType: 'Top Discharge' | 'Side Discharge',
+    selectedOduModel?: CatalogItem
+  ) => void;
   onClose: () => void;
 }> = ({ currentDischarge, catalog, onSelect, onClose }) => {
   const [chosen, setChosen] = useState<'Top Discharge' | 'Side Discharge'>(currentDischarge);
+  const [chosenModelNo, setChosenModelNo] = useState<string>('');
 
   const topModels = useMemo(
     () =>
-      catalog.filter(
-        (c) =>
-          c.category === 'OUTDOOR_UNIT' &&
-          (c.dischargeCompatibility || c.dischargeType) !== 'Side Discharge'
-      ),
+      catalog
+        .filter(
+          (c) =>
+            c.category === 'OUTDOOR_UNIT' &&
+            (c.dischargeCompatibility || c.dischargeType) !== 'Side Discharge'
+        )
+        .sort((a, b) => a.capacityKw - b.capacityKw),
     [catalog]
   );
   const sideModels = useMemo(
     () =>
-      catalog.filter(
-        (c) =>
-          c.category === 'OUTDOOR_UNIT' &&
-          (c.dischargeCompatibility || c.dischargeType) === 'Side Discharge'
-      ),
+      catalog
+        .filter(
+          (c) =>
+            c.category === 'OUTDOOR_UNIT' &&
+            (c.dischargeCompatibility || c.dischargeType) === 'Side Discharge'
+        )
+        .sort((a, b) => a.capacityKw - b.capacityKw),
     [catalog]
   );
 
+  const activeModels = chosen === 'Top Discharge' ? topModels : sideModels;
+  const selectedModel = activeModels.find((m) => m.modelNumber === chosenModelNo) || activeModels[0];
+
   return (
     <div className="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4">
-      <div className="bg-[#ECEEF2] border border-[#64748B] rounded-[2px] shadow-2xl w-full max-w-2xl overflow-hidden text-xs">
-        <div className="px-4 py-2 bg-[#001B6B] text-white flex items-center justify-between border-b border-[#00124A]">
+      <div className="bg-[#ECEEF2] border border-[#64748B] rounded-[2px] shadow-2xl w-full max-w-2xl max-h-[90vh] flex flex-col overflow-hidden text-xs">
+        <div className="px-4 py-2 bg-[#001B6B] text-white flex items-center justify-between border-b border-[#00124A] shrink-0">
           <div>
-            <h3 className="text-sm font-semibold">Outdoor Unit Selection — Discharge Type</h3>
+            <h3 className="text-sm font-semibold">Outdoor Unit Selection — Discharge Type &amp; Model</h3>
             <p className="text-[11px] text-blue-100">
-              Select Top Discharge or Side Discharge. Available ODU models and components update automatically.
+              Select Top Discharge or Side Discharge and pick an ODU model. If no ODU exists on the canvas, it will be placed automatically.
             </p>
           </div>
           <button type="button" onClick={onClose} className="text-white/80 hover:text-white">
@@ -3110,73 +3121,94 @@ export const DischargeSelectionModal: React.FC<{
           </button>
         </div>
 
-        <div className="p-5 grid grid-cols-1 sm:grid-cols-2 gap-4">
-          <button
-            type="button"
-            onClick={() => setChosen('Top Discharge')}
-            className={`p-4 rounded-lg border-2 text-left transition-all flex flex-col gap-3 ${
-              chosen === 'Top Discharge'
-                ? 'border-[#0052A5] bg-blue-50/70 shadow-sm'
-                : 'border-slate-200 hover:border-slate-300 bg-white'
-            }`}
-          >
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2.5">
-                <TopDischargeOduIcon size={44} />
-                <div>
-                  <div className="text-sm font-bold text-[#0B2C52]">Top Discharge</div>
-                  <div className="text-[11px] text-slate-600">VRF V Plus Modular Series</div>
+        <div className="p-4 space-y-3 overflow-y-auto flex-1">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+            <button
+              type="button"
+              onClick={() => {
+                setChosen('Top Discharge');
+                setChosenModelNo('');
+              }}
+              className={`p-3.5 rounded-lg border-2 text-left transition-all flex flex-col gap-2.5 ${
+                chosen === 'Top Discharge'
+                  ? 'border-[#0052A5] bg-blue-50/70 shadow-sm'
+                  : 'border-slate-200 hover:border-slate-300 bg-white'
+              }`}
+            >
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2.5">
+                  <TopDischargeOduIcon size={44} />
+                  <div>
+                    <div className="text-sm font-bold text-[#0B2C52]">Top Discharge</div>
+                    <div className="text-[11px] text-slate-600">VRF V Plus Modular Series</div>
+                  </div>
                 </div>
+                <input
+                  type="radio"
+                  readOnly
+                  checked={chosen === 'Top Discharge'}
+                  className="w-4 h-4 accent-[#0052A5]"
+                />
               </div>
-              <input
-                type="radio"
-                readOnly
-                checked={chosen === 'Top Discharge'}
-                className="w-4 h-4 accent-[#0052A5]"
-              />
-            </div>
-            <div className="text-[11px] text-slate-600 border-t border-slate-200 pt-2">
-              <div>
+              <div className="text-[10.5px] text-slate-600 border-t border-slate-200 pt-1.5">
                 <strong>{topModels.length} ODU model(s):</strong>{' '}
                 {topModels.map((m) => m.modelNumber).join(', ') || 'Configured in Product Database'}
               </div>
-            </div>
-          </button>
+            </button>
 
-          <button
-            type="button"
-            onClick={() => setChosen('Side Discharge')}
-            className={`p-4 rounded-lg border-2 text-left transition-all flex flex-col gap-3 ${
-              chosen === 'Side Discharge'
-                ? 'border-[#0052A5] bg-blue-50/70 shadow-sm'
-                : 'border-slate-200 hover:border-slate-300 bg-white'
-            }`}
-          >
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2.5">
-                <SideDischargeOduIcon size={44} />
-                <div>
-                  <div className="text-sm font-bold text-[#0B2C52]">Side Discharge</div>
-                  <div className="text-[11px] text-slate-600">VRF V S Compact Series</div>
+            <button
+              type="button"
+              onClick={() => {
+                setChosen('Side Discharge');
+                setChosenModelNo('');
+              }}
+              className={`p-3.5 rounded-lg border-2 text-left transition-all flex flex-col gap-2.5 ${
+                chosen === 'Side Discharge'
+                  ? 'border-[#0052A5] bg-blue-50/70 shadow-sm'
+                  : 'border-slate-200 hover:border-slate-300 bg-white'
+              }`}
+            >
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2.5">
+                  <SideDischargeOduIcon size={44} />
+                  <div>
+                    <div className="text-sm font-bold text-[#0B2C52]">Side Discharge</div>
+                    <div className="text-[11px] text-slate-600">VRF V S Compact Series</div>
+                  </div>
                 </div>
+                <input
+                  type="radio"
+                  readOnly
+                  checked={chosen === 'Side Discharge'}
+                  className="w-4 h-4 accent-[#0052A5]"
+                />
               </div>
-              <input
-                type="radio"
-                readOnly
-                checked={chosen === 'Side Discharge'}
-                className="w-4 h-4 accent-[#0052A5]"
-              />
-            </div>
-            <div className="text-[11px] text-slate-600 border-t border-slate-200 pt-2">
-              <div>
+              <div className="text-[10.5px] text-slate-600 border-t border-slate-200 pt-1.5">
                 <strong>{sideModels.length} ODU model(s):</strong>{' '}
                 {sideModels.map((m) => m.modelNumber).join(', ') || 'Configured in Product Database'}
               </div>
-            </div>
-          </button>
+            </button>
+          </div>
+
+          <div className="bg-white border border-[#B8C2CC] rounded-[2px] p-3 space-y-2">
+            <label className="block font-semibold text-[#001B6B]">
+              Select {chosen} ODU Model (Auto-placed on canvas if system has no ODU)
+            </label>
+            <select
+              value={selectedModel?.modelNumber || ''}
+              onChange={(e) => setChosenModelNo(e.target.value)}
+              className="w-full border border-[#94A3B8] rounded-[2px] px-2.5 py-1.5 bg-white font-mono"
+            >
+              {activeModels.map((m) => (
+                <option key={m.modelNumber} value={m.modelNumber}>
+                  {m.modelNumber} — {m.hp ?? '?'} HP · {(m.capacityKw / 3.517).toFixed(2)} TR ({m.capacityKw.toFixed(1)} kW)
+                </option>
+              ))}
+            </select>
+          </div>
         </div>
 
-        <div className="px-5 py-3 bg-[#DDE2E9] border-t border-[#B8C2CC] flex justify-end gap-2">
+        <div className="px-5 py-3 bg-[#DDE2E9] border-t border-[#B8C2CC] flex justify-end gap-2 shrink-0">
           <button
             type="button"
             onClick={onClose}
@@ -3187,12 +3219,12 @@ export const DischargeSelectionModal: React.FC<{
           <button
             type="button"
             onClick={() => {
-              onSelect(chosen);
+              onSelect(chosen, selectedModel);
               onClose();
             }}
             className="px-4 py-1.5 bg-[#0052A5] hover:bg-[#004185] text-white font-semibold rounded"
           >
-            Apply {chosen}
+            Apply {chosen} {selectedModel ? `(${selectedModel.hp ?? '?'} HP)` : ''}
           </button>
         </div>
       </div>

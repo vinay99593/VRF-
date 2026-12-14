@@ -1197,7 +1197,7 @@ export interface IduSearchResult {
 }
 
 export const UNAVAILABLE_IDU_MESSAGE =
-  'Selected IDU capacity/model is not available in the Blue Star catalogue. Please select an available model.';
+  'Selected IDU capacity/model is not available.';
 
 /**
  * Strictly searches verified Blue Star INDOOR_UNIT catalog items by category, optional model filter,

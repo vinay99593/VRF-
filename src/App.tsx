@@ -1229,7 +1229,61 @@ export default function App() {
       const existingOdu = prev.equipment.find(
         (e) => e.systemId === systemId && e.category === 'OUTDOOR_UNIT'
       );
-      if (!existingOdu) return prev;
+      if (!existingOdu) {
+        const recordId = `rec-odu-auto-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+        const eqId = generateUniqueEquipmentId('ODU', prev.equipment);
+        const placedOdu: EquipmentItem = {
+          recordId,
+          equipmentId: eqId,
+          category: 'OUTDOOR_UNIT',
+          type: cat.type,
+          modelNumber: cat.modelNumber,
+          manufacturer: cat.manufacturer,
+          capacityKw: cat.capacityKw,
+          heatingCapacityKw: cat.heatingCapacityKw,
+          hp: cat.hp,
+          quantity: 1,
+          floor: 'Terrace / Roof',
+          room: 'ODU Deck',
+          systemId,
+          inDesign: true,
+          inSld: true,
+          inFloorLayout: false,
+          connected: true,
+          sldX: 160,
+          sldY: 110,
+          floorX: 120,
+          floorY: 110,
+          pipeLengthM: 0,
+          elevationM: 0,
+          notes: `Auto-placed ${cat.dischargeType || prev.details.dischargeType} ODU (${cat.hp ?? '?'} HP).`,
+        };
+        setHighlightedRecordId(recordId);
+        return recalculateProjectEngineering(
+          {
+            ...prev,
+            equipment: [...prev.equipment, placedOdu],
+            requirements: [
+              ...prev.requirements,
+              {
+                id: `req-${recordId}`,
+                category: 'OUTDOOR_UNIT',
+                type: cat.type,
+                preferredModel: cat.modelNumber,
+                requiredCapacityKw: cat.capacityKw,
+                floor: placedOdu.floor,
+                room: placedOdu.room,
+                systemId,
+                requiredQty: 1,
+              },
+            ],
+          },
+          systemId,
+          catalog,
+          standards.firstBranchIduPiping,
+          standards.refnetStandards
+        );
+      }
       const recalced = recalculateProjectEngineering(
         {
           ...prev,
@@ -1274,7 +1328,7 @@ export default function App() {
       }
       return balanced.project;
     });
-    notify(`Updated System ODU selection to ${newOduModel}.`);
+    notify(`Placed/Updated Outdoor Unit: ${newOduModel}.`);
   };
 
   const handleUpdatePipingActuals = (systemId: string, patch: Partial<PipingActuals>) => {
@@ -1961,7 +2015,10 @@ export default function App() {
     notify('Closed drawing. Returned to starting page.');
   }, [isDirty, notify]);
 
-  const handleSwitchDischargeType = (nextDischarge: 'Top Discharge' | 'Side Discharge') => {
+  const handleSwitchDischargeType = (
+    nextDischarge: 'Top Discharge' | 'Side Discharge',
+    selectedOduModel?: CatalogItem
+  ) => {
     updateProject((prev) => {
       const compatibleOdus = catalog.filter(
         (c) =>
@@ -1969,7 +2026,7 @@ export default function App() {
           isCatalogItemCompatibleWithDischarge(c, nextDischarge)
       );
 
-      const nextEq = prev.equipment.map((eq) => {
+      let nextEq = prev.equipment.map((eq) => {
         if (eq.category !== 'OUTDOOR_UNIT') return eq;
         const currentCat = findCatalogModel(eq.modelNumber, catalog);
         if (
@@ -1978,20 +2035,84 @@ export default function App() {
         ) {
           return eq;
         }
-        if (compatibleOdus.length === 0) return eq;
-        const targetHp = eq.hp || 10;
-        const bestMatch = [...compatibleOdus].sort(
-          (a, b) => Math.abs((a.hp || 10) - targetHp) - Math.abs((b.hp || 10) - targetHp)
-        )[0];
+        const replacement =
+          selectedOduModel &&
+          isCatalogItemCompatibleWithDischarge(selectedOduModel, nextDischarge)
+            ? selectedOduModel
+            : [...compatibleOdus].sort(
+                (a, b) =>
+                  Math.abs((a.hp || 10) - (eq.hp || 10)) -
+                  Math.abs((b.hp || 10) - (eq.hp || 10))
+              )[0];
+        if (!replacement) return eq;
         return {
           ...eq,
-          type: bestMatch.type,
-          modelNumber: bestMatch.modelNumber,
-          capacityKw: bestMatch.capacityKw,
-          heatingCapacityKw: bestMatch.heatingCapacityKw,
-          hp: bestMatch.hp,
+          type: replacement.type,
+          modelNumber: replacement.modelNumber,
+          capacityKw: replacement.capacityKw,
+          heatingCapacityKw: replacement.heatingCapacityKw,
+          hp: replacement.hp,
         };
       });
+
+      const nextReqs = [...prev.requirements];
+      const targetSysId =
+        selectedSystemId === 'ALL' ? prev.systems[0]?.id || 'SYS-1' : selectedSystemId;
+      const hasOdu = nextEq.some(
+        (e) => e.systemId === targetSysId && e.category === 'OUTDOOR_UNIT'
+      );
+      if (!hasOdu) {
+        const autoCat =
+          (selectedOduModel &&
+          isCatalogItemCompatibleWithDischarge(selectedOduModel, nextDischarge)
+            ? selectedOduModel
+            : compatibleOdus[0]) || null;
+        if (autoCat) {
+          const recId = `rec-odu-switch-${Date.now()}`;
+          const eqId = generateUniqueEquipmentId('ODU', nextEq);
+          nextEq = [
+            ...nextEq,
+            {
+              recordId: recId,
+              equipmentId: eqId,
+              category: 'OUTDOOR_UNIT',
+              type: autoCat.type,
+              modelNumber: autoCat.modelNumber,
+              manufacturer: autoCat.manufacturer,
+              capacityKw: autoCat.capacityKw,
+              heatingCapacityKw: autoCat.heatingCapacityKw,
+              hp: autoCat.hp,
+              quantity: 1,
+              floor: 'Terrace / Roof',
+              room: 'ODU Deck',
+              systemId: targetSysId,
+              inDesign: true,
+              inSld: true,
+              inFloorLayout: false,
+              connected: true,
+              sldX: 160,
+              sldY: 110,
+              floorX: 120,
+              floorY: 110,
+              pipeLengthM: 0,
+              elevationM: 0,
+              notes: `Auto-placed ${nextDischarge} ODU (${autoCat.hp ?? '?'} HP).`,
+            },
+          ];
+          nextReqs.push({
+            id: `req-${recId}`,
+            category: 'OUTDOOR_UNIT',
+            type: autoCat.type,
+            preferredModel: autoCat.modelNumber,
+            requiredCapacityKw: autoCat.capacityKw,
+            floor: 'Terrace / Roof',
+            room: 'ODU Deck',
+            systemId: targetSysId,
+            requiredQty: 1,
+          });
+          setHighlightedRecordId(recId);
+        }
+      }
 
       return recalculateProjectEngineering(
         {
@@ -1999,6 +2120,7 @@ export default function App() {
           details: { ...prev.details, dischargeType: nextDischarge },
           systems: prev.systems.map((s) => ({ ...s, dischargeType: nextDischarge })),
           equipment: nextEq,
+          requirements: nextReqs,
         },
         'ALL',
         catalog,
@@ -2006,7 +2128,11 @@ export default function App() {
         standards.refnetStandards
       );
     });
-    notify(`Switched Outdoor Unit configuration to ${nextDischarge}.`);
+    notify(
+      selectedOduModel
+        ? `Switched to ${nextDischarge} and placed/updated ${selectedOduModel.modelNumber} (${selectedOduModel.hp ?? '?'} HP).`
+        : `Switched Outdoor Unit configuration to ${nextDischarge}.`
+    );
   };
 
   const handleApplyCapacitySelection = (payload: CapacitySelectionApplyPayload) => {

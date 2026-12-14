@@ -314,10 +314,12 @@ export const EquipmentDesigner: React.FC<EquipmentDesignerProps> = ({
     waypoints: { x: number; y: number }[];
   } | null>(null);
 
-  // Catalog-validated IDU Selection Modal (triggered on IDU toolbar button click)
+  // Catalog-validated IDU Selection Modal (triggered on IDU toolbar click OR drag-and-drop)
   const [iduPickerTarget, setIduPickerTarget] = useState<{
     label: string;
     typeName: EquipmentType;
+    dropX?: number;
+    dropY?: number;
   } | null>(null);
 
   // Optional non-destructive reference image overlay uploaded through AI Command Bar
@@ -1860,7 +1862,7 @@ export const EquipmentDesigner: React.FC<EquipmentDesignerProps> = ({
       <div className="flex flex-col lg:flex-row gap-0 items-stretch bg-[#ECEEF2] border border-[#94A3B8] rounded-[2px] overflow-hidden">
         {/* Left-Side Project Panel (Collapsible) */}
         {showLeftPanel && (
-          <aside className="hidden lg:flex w-60 shrink-0 border-r border-[#94A3B8] bg-[#ECEEF2] flex-col max-h-[calc(100vh-190px)] min-h-[560px]">
+          <aside className="hidden lg:flex w-60 shrink-0 border-r border-[#94A3B8] bg-[#ECEEF2] flex-col max-h-[calc(100vh-292px)] min-h-[340px]">
             <div className="px-3 py-1.5 bg-[#001B6B] text-white flex items-center justify-between text-xs">
               <span className="font-semibold">Project Panel</span>
               <button
@@ -2135,7 +2137,7 @@ export const EquipmentDesigner: React.FC<EquipmentDesignerProps> = ({
           <div className="relative flex-1 min-h-0 flex flex-col">
             <div
               ref={canvasViewportRef}
-              className={`relative h-[calc(100vh-232px)] min-h-[560px] w-full overflow-auto select-none bg-white ${
+              className={`relative h-[calc(100vh-318px)] min-h-[340px] w-full overflow-auto select-none bg-white ${
                 tool.kind === 'pan'
                   ? 'cursor-grab active:cursor-grabbing'
                   : tool.kind !== 'select'
@@ -2197,7 +2199,16 @@ export const EquipmentDesigner: React.FC<EquipmentDesignerProps> = ({
                   }
                 }
                 if (payload) {
-                  openPlacementDialog(payload, x - 62, y - 26, drawingMode);
+                  if (payload.category === 'INDOOR_UNIT') {
+                    setIduPickerTarget({
+                      label: payload.label,
+                      typeName: payload.typeName as EquipmentType,
+                      dropX: x - 62,
+                      dropY: y - 26,
+                    });
+                  } else {
+                    openPlacementDialog(payload, x - 62, y - 26, drawingMode);
+                  }
                 }
                 draggingPaletteToolRef.current = null;
               }}
@@ -2849,7 +2860,7 @@ export const EquipmentDesigner: React.FC<EquipmentDesignerProps> = ({
               title="Drag to resize properties panel"
             />
             <aside
-              className="w-full lg:w-[var(--inspector-w)] shrink-0 bg-[#ECEEF2] overflow-y-auto max-h-[calc(100vh-190px)] min-h-[560px] flex flex-col"
+              className="w-full lg:w-[var(--inspector-w)] shrink-0 bg-[#ECEEF2] overflow-y-auto max-h-[calc(100vh-292px)] min-h-[340px] flex flex-col"
               ref={(el) => {
                 if (el) el.style.setProperty('--inspector-w', `${inspectorWidth}px`);
               }}
@@ -3144,39 +3155,45 @@ export const EquipmentDesigner: React.FC<EquipmentDesignerProps> = ({
                 />
               </div>
 
-              <div className="grid grid-cols-2 gap-2">
-                <div>
-                  <label className="block text-[11px] text-slate-500 mb-1">Capacity (TR)</label>
-                  <input
-                    type="number"
-                    step="0.1"
-                    min="0"
-                    value={Number((selectedItem.capacityKw / 3.517).toFixed(2))}
-                    onChange={(e) => {
-                      const tr = Number(e.target.value) || 0;
-                      onUpdateEquipment(selectedItem.recordId, {
-                        capacityKw: Number((tr * 3.517).toFixed(2)),
-                      });
-                    }}
-                    className="w-full border border-slate-200 rounded px-2 py-1 font-mono"
-                  />
+              {selectedItem.category === 'REFRIGERANT_ACCESSORY' ? (
+                <div className="p-2 rounded-[2px] bg-blue-50 border border-blue-200 text-[10.5px] text-[#001B6B]">
+                  <strong>Auto-Selected Refnet:</strong> Model is automatically calculated strictly from Blue Star Refnet standards based on connected downstream IDU capacity (no manual TR input).
                 </div>
-                <div>
-                  <label className="block text-[11px] text-slate-500 mb-1">Capacity (kW)</label>
-                  <input
-                    type="number"
-                    step="0.1"
-                    min="0"
-                    value={selectedItem.capacityKw}
-                    onChange={(e) =>
-                      onUpdateEquipment(selectedItem.recordId, {
-                        capacityKw: Number(e.target.value) || 0,
-                      })
-                    }
-                    className="w-full border border-slate-200 rounded px-2 py-1 font-mono"
-                  />
+              ) : (
+                <div className="grid grid-cols-2 gap-2">
+                  <div>
+                    <label className="block text-[11px] text-slate-500 mb-1">Capacity (TR)</label>
+                    <input
+                      type="number"
+                      step="0.1"
+                      min="0"
+                      value={Number((selectedItem.capacityKw / 3.517).toFixed(2))}
+                      onChange={(e) => {
+                        const tr = Number(e.target.value) || 0;
+                        onUpdateEquipment(selectedItem.recordId, {
+                          capacityKw: Number((tr * 3.517).toFixed(2)),
+                        });
+                      }}
+                      className="w-full border border-slate-200 rounded px-2 py-1 font-mono"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] text-slate-500 mb-1">Capacity (kW)</label>
+                    <input
+                      type="number"
+                      step="0.1"
+                      min="0"
+                      value={selectedItem.capacityKw}
+                      onChange={(e) =>
+                        onUpdateEquipment(selectedItem.recordId, {
+                          capacityKw: Number(e.target.value) || 0,
+                        })
+                      }
+                      className="w-full border border-slate-200 rounded px-2 py-1 font-mono"
+                    />
+                  </div>
                 </div>
-              </div>
+              )}
 
               <div className="grid grid-cols-2 gap-2">
                 <div>
@@ -3646,27 +3663,15 @@ export const EquipmentDesigner: React.FC<EquipmentDesignerProps> = ({
                 <div className="grid grid-cols-2 gap-3">
                   <div>
                     <label className="block font-semibold text-slate-700 mb-1">
-                      Capacity (TR)
+                      Catalog Capacity (Verified)
                     </label>
-                    <input
-                      type="number"
-                      step="0.1"
-                      min="0"
-                      required
-                      value={pendingPlacement.capacityTr}
-                      onChange={(e) => {
-                        const trVal = e.target.value;
-                        const num = Number(trVal);
-                        setPendingPlacement({
-                          ...pendingPlacement,
-                          capacityTr: trVal,
-                          capacityKw: Number.isFinite(num) ? Number((num * 3.517).toFixed(2)) : 0,
-                        });
-                      }}
-                      className="w-full border border-slate-300 rounded px-2.5 py-1.5 font-mono"
-                    />
+                    <div className="w-full border border-slate-300 bg-slate-100 rounded px-2.5 py-1.5 font-mono text-slate-800">
+                      {pendingPlacement.capacityKw > 0
+                        ? `${(pendingPlacement.capacityKw / 3.517).toFixed(2)} TR`
+                        : 'Auto / N/A'}
+                    </div>
                     <div className="text-[10px] text-slate-500 mt-0.5 font-mono">
-                      = {pendingPlacement.capacityKw.toFixed(2)} kW
+                      = {pendingPlacement.capacityKw.toFixed(2)} kW (from catalogue)
                     </div>
                   </div>
 
@@ -4024,14 +4029,22 @@ export const EquipmentDesigner: React.FC<EquipmentDesignerProps> = ({
             for (let i = 0; i < quantity; i++) {
               const col = (baseCount + i) % 5;
               const row = Math.floor((baseCount + i) / 5);
+              const px =
+                typeof iduPickerTarget.dropX === 'number'
+                  ? iduPickerTarget.dropX + i * 165
+                  : 160 + col * 165;
+              const py =
+                typeof iduPickerTarget.dropY === 'number'
+                  ? iduPickerTarget.dropY
+                  : 310 + row * 165;
               onPlaceEquipmentAt(
                 model.modelNumber,
                 model.type,
                 activeSystemId,
                 floor,
                 quantity > 1 ? `${room} #${i + 1}` : room,
-                160 + col * 165,
-                310 + row * 165,
+                px,
+                py,
                 drawingMode,
                 {
                   capacityKwOverride: model.capacityKw,
@@ -4069,11 +4082,15 @@ export const EquipmentDesigner: React.FC<EquipmentDesignerProps> = ({
             .join('; ')}`}
           referenceOverlayUrl={referenceOverlayUrl}
           showReferenceOverlay={showReferenceOverlay}
-          onSetReferenceOverlay={(url) => {
+          onInsertReferenceImage={(url) => {
             setReferenceOverlayUrl(url);
-            if (url) setShowReferenceOverlay(false);
+            setShowReferenceOverlay(true);
           }}
-          onToggleReferenceOverlay={() => setShowReferenceOverlay((v) => !v)}
+          onHideReferenceOverlay={() => setShowReferenceOverlay(false)}
+          onRemoveReferenceOverlay={() => {
+            setShowReferenceOverlay(false);
+            setReferenceOverlayUrl(null);
+          }}
           onExecuteActions={onExecuteAiActions}
         />
       )}
